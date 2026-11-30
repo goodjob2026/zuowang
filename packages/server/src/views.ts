@@ -1,6 +1,19 @@
+import { boonDetail, fillText, stepName, stepTodo, zhuOut } from './zhutext.ts';
+import { quanfuView } from './quanfuview.ts';
+import { sideView } from './sideview.ts';
+import { gateAfter } from './gateafter.ts';
 import {
   CAT_NAME,
   DANTIAN_CAP_MS,
+  XUAN_CARDS,
+  QUANFU_TEXT,
+  caiHave,
+  caiOn,
+  caiText,
+  mateOf,
+  remembers,
+  rivalEdge,
+  shimenRank,
   FOCUS_NAME,
   type Player,
   QIYU,
@@ -20,6 +33,8 @@ import {
   type Stay,
   type World,
   hashSeed,
+  hasBoon,
+  SECT_BOON,
   JULING_HOURS,
   KILL_HEALTHY_CHANCE,
   bandOf,
@@ -45,7 +60,6 @@ import {
   masterOf,
   inheritBlock,
   WENXIN,
-  activeGongfa,
   realmPower,
   whereOf,
   carriable,
@@ -63,17 +77,36 @@ import {
   XINXING_NAME,
   XINGXIANG,
   RIKE_BONUS_HOURS,
-  RIKE_NAME,
   RIKE_SIT_MS,
   YOULI,
   accrue,
   rikeLingshi,
+  rikeBankOn,
+  rikeBankRoom,
+  rikeLine,
+  sideMijingDoor,
+  sideYouliDoor,
+  ownsZuo,
+  zuoShopOffer,
+  hasFeature,
+  SHIMEN_TEXT,
+  SHIMEN_GONG,
+  shimenView,
+  shimenRankName,
+  priceFor,
   QIANDAO_CYCLE,
   qiandaoLingshi,
   qiandaoStreak,
   signedToday,
   youliOptions,
   braceletSlots,
+  FABAO_PER_ROLE,
+  LOADOUT_CONSUMABLE_MAX,
+  kitOf,
+  fabaoBonus,
+  fabaoGuard,
+  fabaoYun,
+  activeGongfa,
   campOf,
   effectText,
   effectiveLoadout,
@@ -119,8 +152,84 @@ import {
   lagRealms,
   catchupZuo,
   catchupGate,
+  zhongOn,
   type MiRealm,
   type StagePlan,
+  CAIQI_ZHOU,
+  CAIQI_PER_SEC,
+  CAIQI_BURST,
+  HOUR,
+  caiqiFullAt,
+  caiqiPerHour,
+  CAIQI_ZHOU_MULT,
+  caiqiAt,
+  caiqiBlock,
+  KEEP_SELL_IDS,
+  qiyuRiskLine,
+  qiyuOptionDeKe,
+  qiyuDeKeAll,
+  featuresOf,
+  zhuView,
+  caiqiPool,
+  RENSHE_MO,
+  SECT_TEXT,
+  sectById,
+  sectOf,
+  jiBlock,
+  storyBlock,
+  sectFightBlock,
+  sectFightState,
+  fightOdds,
+  fightOddsBy,
+  oddsWord,
+  autoPills,
+  gongfaSwapLines,
+  mizangView,
+  restView,
+  sectGongfaOff,
+  sectGongfaPlus,
+  STORY_FOES,
+  zhujiByStory,
+  yingBlock,
+  matesActive,
+  yingByStory,
+  yingItems,
+  yingSources,
+  jiedanMissing,
+  gateHaicha,
+  BASE_LOOT_TIER,
+  danSources,
+  chongSources,
+  yinSource,
+  gateDanNeed,
+  danHave,
+  zhuStep,
+  zhuWait,
+  zhuSeq,
+  goalOf,
+  danOutOf,
+  youliFirst,
+  YOULI_FIRST_MS,
+  sectChoices,
+  sectFit,
+  SECT_MASTERS,
+  SECT_EXPEL,
+  danfangStock,
+  brewList,
+  sideBrewInfo,
+  danfangRate,
+  DANFANG_HERBS,
+  MI_FULL_PER_DAY,
+  MI_EXTRA_LOOT,
+  caiqiUnit,
+  FIX4_TUNE,
+  OPT_EFFECT,
+  ZHONG_POOL_PCT,
+  ZHONG_RIKE_PCT,
+  CAIQI_POOL_MINUTES_LATER,
+  ZHONG_RIKE_PCT_V3,
+  ZHONG_MIJING_PCT,
+  ZHONG_MIJING_PCT_V3,
 } from '@zuowang/rules';
 
 export function itemView(id: string) {
@@ -134,7 +243,7 @@ export function itemView(id: string) {
     catName: CAT_NAME[x.cat],
     icon: x.icon,
     flavor: x.flavor,
-    source: x.source,
+
     where: whereOf(x.id),
     carry: carriable(x),
     focus: x.focus ?? null,
@@ -143,6 +252,7 @@ export function itemView(id: string) {
     qi: x.qi ?? null,
     qiName: x.qi && (x.cat === 'gongfa' || x.cat === 'fabao') ? QI_NAME[x.qi] : null,
     sell: sellPrice(x.id),
+    keepSell: KEEP_SELL_IDS.has(x.id),
     kind: x.kind ?? null,
     role: x.cat === 'fabao' ? fabaoRole(x) : null,
     roleName: x.cat === 'fabao' ? FABAO_ROLE_NAME[fabaoRole(x)] : null,
@@ -153,31 +263,77 @@ export function itemView(id: string) {
 
 const INJ: Record<string, string> = { hurt: '受了伤', dying: '重伤濒死，被抬了出去', death: '被斩了', revive: '被斩了，轮回珠救回一命', blocked: '护身之物挡下了这一击', dun: '捏碎遁符，逃得一命' };
 
+const pctOf = (x: number): string => `${Math.round(Math.abs(x) * 100)}%`;
+function optRisk(tag: string): string {
+  const e = (OPT_EFFECT as Record<string, { pass: number; loot: number; shane: number }>)[tag];
+  if (!e) return '';
+  if (tag === 'shan') return '险：好意未必有回报，白忙一场也有';
+  if (tag === 'e') return '险：得手了多拿些，失手便结下仇怨';
+  const bits: string[] = [];
+  if (e.pass) bits.push(`过这一关的把握${e.pass > 0 ? '高' : '低'}约 ${pctOf(e.pass)}`);
+  if (e.loot !== 1) bits.push(e.loot < 1 ? `收获只有 ${Math.round(e.loot * 10)} 成` : `收获多 ${Math.round((e.loot - 1) * 10)} 成`);
+  return `险：${bits.join('，')}`;
+}
+
+const HURT_NOTE = '，失手受伤';
+export function optDeKe(tag: string): { de: string; ke: string } {
+  const e = (OPT_EFFECT as Record<string, { pass: number; loot: number; shane: number }>)[tag];
+  if (!e) return { de: '不得', ke: '不失' };
+  if (tag === 'shan') return { de: '一份人情', ke: `险：好意未必有回报${HURT_NOTE}` };
+  if (tag === 'e') return { de: `收获多 ${Math.round((e.loot - 1) * 10)} 成`, ke: `险：失手便结下仇怨${HURT_NOTE}` };
+  const de: string[] = [];
+  const bad: string[] = [];
+  if (e.pass > 0) de.push(`过关的把握高约 ${pctOf(e.pass)}`);
+  else if (e.pass < 0) bad.push(`过关的把握低约 ${pctOf(e.pass)}`);
+  if (e.loot > 1) de.push(`收获多 ${Math.round((e.loot - 1) * 10)} 成`);
+  else if (e.loot < 1) bad.push(`收获只有 ${Math.round(e.loot * 10)} 成`);
+  return { de: de.join('，') || '不得', ke: bad.length ? `险：${bad.join('，')}${HURT_NOTE}` : `险：${HURT_NOTE.slice(1)}` };
+}
+function optAfter(tag: string, oc: string): string {
+  const e = (OPT_EFFECT as Record<string, { pass: number; loot: number; shane: number }>)[tag];
+  if (!e) return '';
+  const ok = oc === 'win';
+  if (tag === 'safe') return ok ? '稳稳过了，收获少了两成' : '稳妥也没躲开';
+  if (tag === 'bold') return ok ? '险中求成，收获多了五成' : '冒进栽了，没捞着好';
+  if (tag === 'shan') return ok ? '结下了一份人情' : '好意没换来好报';
+  return ok ? '得了便宜' : '失手了，没讨着好';
+}
 function stageStory(st: Stay, sp: StagePlan, r: MiRealm | undefined): { title: string; cause: string; text: string; opt: string | null } {
+
+  if (sp.mate) {
+    const sn = sectById(sp.mate.sect)?.name ?? '同门';
+    return sp.mate.boss
+      ? { title: '同门守宝', cause: `闯到最后，宝物在${sp.mate.name}手里，他是${sn}的同门。`, text: '门规不许夺同门的东西，你退了下来，什么也没有伤着。', opt: null }
+      : { title: '同门相逢', cause: `半路撞上了同来的${sp.mate.name}，是${sn}的同门。`, text: '门规不许同门相害。他没有动手，你也没有，还搭了你一把，一同过了这一关。', opt: null };
+  }
   const mine = (o: string) => INJ[o] ?? '受了伤';
   if (sp.pvp) {
     const pv = sp.pvp;
-    const theirs = INJ[pv.outcome] ? `他${INJ[pv.outcome]}` : '他退走了';
+    const he = (pv as { vsF?: boolean }).vsF ? '她' : '他';
+    const theirs = INJ[pv.outcome] ? `${he}${INJ[pv.outcome]}` : `${he}退走了`;
     if (pv.holder) return { title: '夺宝', cause: `闯到最后，宝物已经在${pv.vsName}手里。`, text: pv.won ? `你和他斗了一场，胜了：${theirs}，宝物归你。` : `你和他斗了一场，败了：你${mine(pv.outcome)}。`, opt: null };
 
     if (!pv.won && (pv.outcome === 'death' || pv.outcome === 'revive') && NPC_BY_ID.has(pv.vs)) {
       const scene = npcScene(pv.vs, 'slay', slayPick(pv.vs, st.pid, sp.at), pv.vsName);
       if (scene) return { title: '狭路相逢', cause: `半路撞上了同来的${pv.vsName}。`, text: `${scene}${pv.outcome === 'revive' ? '怀中轮回珠碎作齑粉，你又睁开了眼。' : ''}`, opt: null };
     }
-    return { title: '狭路相逢', cause: `半路撞上了同来的${pv.vsName}。`, text: pv.won ? `斗了一场，你胜了：${theirs}。` : `斗了一场，你败了：你${mine(pv.outcome)}。`, opt: null };
+    const sn = pv.vsSect ? `${sectById(pv.vsSect)?.name ?? ''}的` : '';
+    return { title: '狭路相逢', cause: `半路撞上了同来的${sn}${pv.vsName}${pv.vsMate ? '（同门）' : ''}。`, text: pv.won ? `斗了一场，你胜了：${theirs}。` : `斗了一场，你败了：你${mine(pv.outcome)}。`, opt: null };
   }
   if (sp.ref === 'boss') {
     const b = r?.layers[st.layer]?.boss;
     if (!b) return { title: '', cause: '', text: '', opt: null };
     const res = sp.outcome === 'win' ? b.win : sp.outcome === 'repelled' ? b.repelled : b.fail;
-    return { title: b.name, cause: b.text, text: res, opt: null };
+
+    const bn = st.zhuBoss && st.zhuBoss !== b.name ? (t: string) => t.split(b.name).join(st.zhuBoss as string) : (t: string) => t;
+    return { title: bn(b.name), cause: bn(b.text), text: bn(res), opt: null };
   }
   const def = STAGE_BY_ID.get(sp.ref);
   if (!def) return { title: '', cause: '', text: '', opt: null };
   const oc = (sp.outcome ?? 'win') as 'win' | 'scrape' | 'fail';
   if (def.options && sp.opt !== undefined) {
     const o = def.options[sp.opt];
-    return { title: def.title, cause: def.text, text: o?.[oc] ?? '', opt: o ? `${sp.auto ? '你没拿主意，按你的打法' : '你'}选了「${o.label}」。` : null };
+    return { title: def.title, cause: def.text, text: o?.[oc] ?? '', opt: o ? `${sp.auto ? '你没拿主意，按你的打法' : '你'}选了「${o.label}」：${optAfter(o.tag, oc)}。` : null };
   }
   return { title: def.title, cause: def.text, text: def[oc] ?? def.win ?? '', opt: null };
 }
@@ -364,6 +520,8 @@ export function stayView(st: Stay, me?: Player) {
     late: !!st.late,
     mate: st.mate ? { name: st.mate.name, mode: st.mate.mode } : null,
     push: st.push ?? 'safe',
+    ...(st.zhuPlace ? { zhuPlace: st.zhuPlace } : {}),
+    ...(st.zhuBoss ? { zhuBoss: st.zhuBoss } : {}),
     start: st.start,
     end: st.end,
     stance: st.stance,
@@ -378,9 +536,9 @@ export function stayView(st: Stay, me?: Player) {
     stages: done.map((sp) => ({ at: sp.at, boss: sp.ref === 'boss', outcome: sp.outcome ?? null, injury: sp.injury ?? null, pvp: !!sp.pvp, ...stageStory(st, sp, r), turn: sp.repay ? { how: sp.repay.how, lingshi: sp.repay.how === 'betray' ? -sp.repay.lingshi : sp.repay.how === 'grateful' ? sp.repay.lingshi : 0, text: repayText(sp.repay.npc, sp.repay.name, sp.repay.how, sp.repay.lingshi, sp.repay.pick ?? 0, sp.repay.item, sp.repay) } : null, lingshi: sp.lingshi ?? 0, items: (sp.items ?? []).map(itemView) })),
     next: next ? { at: next.at, boss: next.ref === 'boss', idx: stages.indexOf(next) } : null,
     choice: pc
-      ? { idx: pc.idx, at: pcAt, title: pc.def.title, text: pc.def.text, npc: pc.def.npc ?? null, chosen: (stages[pc.idx] as StagePlan).choice ?? null, options: (pc.def.options ?? []).map((o, i) => ({ i, label: o.label })) }
+      ? { idx: pc.idx, at: pcAt, title: pc.def.title, text: pc.def.text, npc: pc.def.npc ?? null, chosen: (stages[pc.idx] as StagePlan).choice ?? null, options: (pc.def.options ?? []).map((o, i) => ({ i, label: o.label, risk: optRisk(o.tag), ...optDeKe(o.tag) })) }
       : null,
-    fights: st.fights.map((f) => ({ at: f.at, vsName: f.vsName, beast: f.beast, aggressor: f.aggressor, won: f.won, winP: f.winP, outcome: f.outcome, block: f.block, revenge: f.revenge, bounty: f.bounty })),
+    fights: st.fights.map((f) => ({ vsF: !!f.vsF, vsSectName: f.vsSect ? (sectById(f.vsSect)?.name ?? null) : null, vsMate: !!f.vsMate, at: f.at, vsName: f.vsName, beast: f.beast, aggressor: f.aggressor, won: f.won, winP: f.winP, outcome: f.outcome, block: f.block, revenge: f.revenge, bounty: f.bounty })),
     result: st.result ? { ...st.result, items: st.result.items.map(itemView) } : null,
   };
 }
@@ -419,21 +577,52 @@ export interface ViewCtx {
   rumors: { id: number; at: number; kind: string; who: string; text: string }[];
 }
 
+function boonFix(p: Player, x: unknown): void {
+  if (!hasBoon(p, 'yao') || !x || typeof x !== 'object') return;
+  if (Array.isArray(x)) return void x.forEach((y) => boonFix(p, y));
+  const o = x as Record<string, unknown>;
+  if (typeof o.effectText === 'string' && o.cat === 'dan') {
+    o.effectText = o.effectText.replace(/((?:突破|渡劫)成功率 \+)(\d+(?:\.\d+)?)( 个点)/, (_m, a: string, n: string, b: string) => `${a}${Math.round(Number(n) * SECT_BOON.yaoPill * 10) / 10}${b}`);
+  }
+  for (const v of Object.values(o)) boonFix(p, v);
+}
 export function playerView(p: Player, c: ViewCtx) {
+  const v = playerViewRaw(p, c);
+  boonFix(p, v);
+  return v;
+}
+function playerViewRaw(p: Player, c: ViewCtx) {
   const now = c.now;
   const d = accrue(p, now);
   const gate = gateOf(p.level);
   const ownedPills = gate >= 0 ? Object.keys(p.inv).filter((id) => (p.inv[id] ?? 0) > 0 && pillFits(id, gate)) : [];
+  const eff = effectiveLoadout(p);
+  const onOf = (id: string) => eff.filter((x) => x === id).length;
+  const myQi = activeGongfa(p).qi;
   const inv = Object.entries(p.inv)
     .filter(([, n]) => n > 0)
-    .map(([id, n]) => ({ ...itemView(id), n, weak: huTooWeak(p, id), benming: p.benming === id }))
+    .map(([id, n], seq) => {
+      const iv = itemView(id);
+      const on = Math.min(n, onOf(id));
+
+      return { ...iv, ...(iv.cat === 'gongfa' && p.gongfa !== id ? { swap: gongfaSwapLines(activeGongfa(p), item(id)) } : {}), n, on, off: n - on, seq, xiu: p.gongfa === id, he: iv.cat === 'fabao' && !!iv.qi && iv.qi === myQi, weak: huTooWeak(p, id), benming: p.benming === id };
+    })
     .sort((a, b) => b.tier - a.tier || a.cat.localeCompare(b.cat) || a.name.localeCompare(b.name));
-  const eff = effectiveLoadout(p);
+
+  const kit = kitOf(eff);
+  const bagRows = {
+    gong: { max: FABAO_PER_ROLE, bonus: fabaoBonus(kit, myQi) },
+    shou: { max: FABAO_PER_ROLE, bonus: fabaoGuard(kit, myQi) },
+    qi: { max: FABAO_PER_ROLE, bonus: fabaoYun(kit, myQi) },
+    fu: { max: LOADOUT_CONSUMABLE_MAX },
+  };
   const xx = XINGXIANG.find((x) => x.id === p.xingxiang);
   return {
     now,
     player: {
       id: p.id,
+
+      pub: pubId(c.w.seed, p.id),
       daohao: p.daohao,
       gender: p.gender,
       xinxing: p.xinxing,
@@ -459,53 +648,113 @@ export function playerView(p: Player, c: ViewCtx) {
       xiong: notorious(p, now),
 
       slain: p.needRebirth && p.slainBy ? { name: NPC_BY_ID.get(p.slainBy.npc)?.name ?? '', scene: npcScene(p.slainBy.npc, 'slay', slayPick(p.slainBy.npc, p.id, p.slainBy.at)) } : null,
-      titles: titlesOf(p, now),
+      titles: [...sectTitle(p), ...titlesOf(p, now), ...(p.qf?.title && now < p.qf.title.until ? [p.qf.title.name] : []), ...(p.side?.titles ?? [])],
       week: p.week.key === resetWeek(now) ? p.week : { duobao: 0, e: 0, shan: 0, jin: 0 },
       giftToday: p.giftDay !== resetDay(now),
-      renshe: rensheFull(p.renshe),
+      renshe: rensheFull(p.renshe, isMo(p)),
       heirs: (p.heirs ?? []).map((n) => `${n}传人`),
       friendAsks: (p.friendAsks ?? []).length,
+      zhong: zhongOn(p),
+      zhongPct: zhongOn(p) ? { pool: ZHONG_POOL_PCT, rike: FIX4_TUNE.step ? ZHONG_RIKE_PCT : ZHONG_RIKE_PCT_V3, mijing: FIX4_TUNE.step ? ZHONG_MIJING_PCT : ZHONG_MIJING_PCT_V3 } : null,
       catchup: { lag: lagRealms(p), zuo: catchupZuo(p), gate: catchupGate(p), leadName: p.lead ? levelName(Math.round(p.lead)) : null },
       zhidian: p.zhidian?.day === resetDay(now) ? { gave: p.zhidian.gave, got: p.zhidian.got } : { gave: 0, got: 0 },
     },
     dantian: { qi: Math.floor(d.qi), sitMs: d.sitMs, capMs: DANTIAN_CAP_MS, lostMs: d.lostMs, full: d.sitMs >= DANTIAN_CAP_MS, rate: rateAt(p, now), healthyRate: healthyRate(p, now) },
-    gate: gate >= 0 ? { ...preview(p, [], now), three: isJie3(gate), pillsOwned: ownedPills.map((id) => ({ ...itemView(id), n: p.inv[id] ?? 0 })) } : null,
+
+    dantianEta: { steady: rateAt({ ...p, buffs: [], status: 'ok', statusUntil: 0, windows: [], youli: null } as Player, now) },
+
+    gate: gate >= 0 ? { ...preview(p, isJie3(gate) ? [] : autoPills(p), now), auto: isJie3(gate) ? [] : autoPills(p), after: gateAfter(p, now), three: isJie3(gate), pillsOwned: ownedPills.map((id) => ({ ...itemView(id), n: p.inv[id] ?? 0 })), ...(p.xiuwei >= need(p.level) && yingByStory(p) ? { ready: false, reason: 'needYing', ying: yingItems(p) } : p.xiuwei >= need(p.level) && zhujiByStory(p) ? { ready: false, reason: 'needDan' } : p.xiuwei >= need(p.level) && jiedanMissing(p) ? { ready: false, reason: 'needJie', jie: jieView(p) } : {}), haicha: gateHaicha(p, now, haichaNames(p)) } : null,
     gongfa: itemView(p.gongfa),
     power: powerOf(p, now),
 
-    bag: { slots: braceletSlots(p), loadout: p.loadout, effective: eff, inv, keeps: (p.keeps ?? []).map((id) => YOULI.find((x) => x.id === id)).filter((s): s is NonNullable<typeof s> => !!s?.keep).map((s) => ({ id: s.id, name: s.keep as string, from: s.title })) },
+    bag: { slots: braceletSlots(p), loadout: p.loadout, effective: eff, inv, rows: bagRows, keeps: [...storyKeeps(p), ...qfKeeps(p), ...(p.keeps ?? []).map((id) => YOULI.find((x) => x.id === id)).filter((s): s is NonNullable<typeof s> => !!s?.keep).map((s) => ({ id: s.id, name: s.keep as string, from: s.title }))] },
     mijing: mijingView(p, c.w, now),
     enemies: enemiesView(p, c.w, now),
-    boards: boardsView(c.w, now),
+    boards: boardsView(c.w, now, p),
     inherit: inheritView(p, c.w, now),
+    quanfu: quanfuView(p, c.w, now),
+    side: sideView(p, now),
     bounties: bountiesView(p, c.w, now),
     qiyu: p.qiyu.map((q) => {
       const e = QIYU.find((x) => x.id === q.eventId);
 
       const af = q.after ? QIYU_AFTER[q.eventId]?.[q.after] : undefined;
-      if (af) return { uid: q.uid, title: af.title, text: af.text, again: null, after: true, options: af.options.map((o) => ({ label: o.label, off: false })) };
-      return { uid: q.uid, title: e?.title ?? '', text: e?.text ?? '', again: q.again ?? null, options: (e?.options ?? []).map((o) => ({ label: o.label,  off: o.kind === 'none' && q.again === 'bad' })) };
+      if (af) return { uid: q.uid, title: af.title, text: af.text, again: null, after: true, options: ((dk) => af.options.map((o, i) => ({ label: o.label, risk: qiyuRiskLine(o.outcomes), ...(dk[i] as object), off: false })))(qiyuDeKeAll(af.options.map((o) => ({ ...o, kind: undefined })))) };
+      return { uid: q.uid, title: e?.title ?? '', text: e?.text ?? '', again: q.again ?? null, options: ((dk) => (e?.options ?? []).map((o, i) => ({ label: o.label, risk: qiyuRiskLine(o.outcomes), ...(dk[i] as object),  off: o.kind === 'none' && q.again === 'bad' })))(qiyuDeKeAll((e?.options ?? []).map((o) => ({ label: o.label, kind: o.kind, outcomes: o.outcomes })))) };
     }),
     kills: p.pendingKills,
     yuan: yuanView(p, c.w, now),
     juling: { ...julingEfficacy(p, now), hours: JULING_HOURS },
     qiandao: { signed: signedToday(p, now), streak: qiandaoStreak(p, now), cycle: QIANDAO_CYCLE, lingshi: qiandaoLingshi(p) },
+
+    zhu: zhuOut(p),
+    features: featuresOf(p),
+
+    born: p.createdAt,
+
+    zhuJi: p.zhu && zhuStep(p)?.goal.kind === 'gate' ? { no: jiBlock(p, now), lost: !!p.zhu.yztLost, yzt: p.zhu.picks.c1_yuzitong === 'liu' && p.zhu.yzt !== 'mie', dan: { have: danHave(p), need: gateDanNeed(p) }, where: danSources(p).map((x) => ({ id: x.id, name: stepName(p, x.id), done: x.done })), haicha: gateHaicha(p, now, haichaNames(p)) } : null,
+
+    zhuJd: p.zhu && zhuStep(p) ? { noMates: matesActive(c.w.players.values(), p, now) === 0, waitUntil: ((g) => (g?.kind === 'wait' && p.zhu?.since !== undefined ? Number(p.zhu.since) + g.hours * 3_600_000 : null))(goalOf(p, zhuStep(p) as NonNullable<ReturnType<typeof zhuStep>>)) } : null,
+
+    zhuYing: p.zhu && zhuStep(p)?.goal.kind === 'ying' ? { no: yingBlock(p, now), items: yingItems(p), where: Object.fromEntries(Object.entries(yingSources(p)).map(([id, xs]) => [id, xs.map((x) => ({ id: x.id, name: stepName(p, x.id), done: x.done }))])) } : null,
+
+    sectGf: p.zhu && p.sect ? (() => {
+
+      const off = sectGongfaOff(p);
+      if (off && item(off).focus === 'shang') return { id: off, name: itemView(off).name, pct: 0, to: null, toWord: null, heal: true };
+      const g = sectGongfaPlus(p, now, c.w);
+      return g ? { id: g.id, name: itemView(g.id).name, pct: g.pct, to: g.to, toWord: g.toWord, heal: false } : null;
+    })() : null,
+    zhuFight: p.zhu && (zhuOutId(p) in STORY_FOES || (!!zhuStep(p) && goalOf(p, zhuStep(p) as NonNullable<ReturnType<typeof zhuStep>>)?.kind === 'fight')) ? (zhuOutId(p) in STORY_FOES ? { no: storyBlock(p, now), until: 0, by: fightOddsBy(p, now, c.w), pWin: fightOdds(p, now, c.w), pWord: ((o) => (o === null ? null : oddsWord(o)))(fightOdds(p, now, c.w)), lost: !!p.zhu.qimanLost || ((p.zhu.storyLost as Record<string, number> | undefined)?.[zhuOutId(p)] ?? 0) > 0, n: 1, prog: 0 } : { no: sectFightBlock(p, now), until: restView(p, now)?.until ?? 0, rest: restView(p, now), by: fightOddsBy(p, now, c.w), pWin: fightOdds(p, now, c.w), pWord: ((o) => (o === null ? null : oddsWord(o)))(fightOdds(p, now, c.w)), ...(sectFightState(p) as NonNullable<ReturnType<typeof sectFightState>>) }) : null,
+
+    caiqi: { poolMin: realmOf(p.level) > 0 ? CAIQI_POOL_MINUTES_LATER : null, left: Math.floor(caiqiAt(p, now).left), pool: caiqiPool(p), n: caiqiAt(p, now).n, zhou: CAIQI_ZHOU, unit: Math.floor(caiqiUnit(p, now)), unitF: caiqiUnit(p, now), perSec: CAIQI_PER_SEC, burst: CAIQI_BURST, tok: Math.floor(caiqiAt(p, now).tok), zhouMult: CAIQI_ZHOU_MULT, refillMs: (caiqiPool(p) / caiqiPerHour(p)) * HOUR, cap: caiqiPool(p), perHour: caiqiPerHour(p), fullAt: caiqiFullAt(p, now), no: p.needRebirth ? '此身已殒' : caiqiBlock(p, now) },
+    sect: sectOut(p, now),
+
+    shimen: shimenOut(p, now),
+
+    danfang: {
+
+      story: (() => {
+        const st = zhuStep(p);
+        const fx = st && p.zhu && !zhuWait(p) && goalOf(p, st)?.kind === 'event' && (goalOf(p, st) as { event?: string }).event === 'danfang' ? danOutOf(p, st) : null;
+        if (!fx) return null;
+        const it = itemView(fx);
+        return { id: fx, name: it.name, icon: it.icon, tier: it.tier, have: danfangStock(p).reduce((a, x) => a + x.n, 0), need: DANFANG_HERBS };
+      })(),
+
+      side: sideBrewInfo(p, now),
+      stock: danfangStock(p).map((x) => ({ tier: x.tier, tierName: TIER_NAME[x.tier], n: x.n })),
+      need: DANFANG_HERBS,
+      rate: danfangRate(p),
+
+      brew: brewList(p).map((b) => ({ ...b, icon: itemView(b.id).icon, fangIcon: b.fang.id ? itemView(b.fang.id).icon : null, zhuyaoIcon: itemView(b.zhuyao.id).icon, tierName: TIER_NAME[b.tier], kindName: { tupo: '破关', dujie: '渡劫', guan: '关口' }[b.kind] })),
+    },
+
+    sectPick: zhuOutId(p) === 'c2_xuanzong' || p.expel ? sectPickOf(p) : null,
     rike: {
-      tasks: p.rike.tasks.map((t) => ({ id: t.id, name: RIKE_NAME[t.id], done: t.done, prog: t.id === 'sit6' ? Math.min(t.prog, RIKE_SIT_MS) : null, need: t.id === 'sit6' ? RIKE_SIT_MS : null })),
+
+      hall: !!p.sect,
+      tasks: ((zuoOffer) => p.rike.tasks.map((t) => ({ id: t.id, name: rikeLine(p, t.id), hint: p.sect ? (SHIMEN_TEXT.hints[t.id] ?? (t.id === 'caiqi' ? '洞府里点一点人，采一缕灵气；不花分文' : '')) + (t.id === 'dan' && !t.done && !ownsZuo(p) ? (zuoOffer ? `；手头没有，坊市买一份${zuoOffer.name}（${zuoOffer.price} 灵石），服下便成` : hasFeature(p, 'shop') ? '；手头没有，坊市今日已卖尽，明日五更再来' : '') : '') : '', gong: p.sect ? (SHIMEN_GONG[t.id] ?? 0) : 0, done: t.done, prog: t.id === 'sit6' ? Math.min(t.prog, RIKE_SIT_MS) : null, need: t.id === 'sit6' ? RIKE_SIT_MS : null, ...(t.id === 'dan' && !t.done && !ownsZuo(p) && zuoOffer ? { buy: { id: zuoOffer.id, name: zuoOffer.name, price: zuoOffer.price } } : {}) })))(zuoShopOffer(p, now)),
       lingshi: rikeLingshi(p),
       bonus: p.rike.bonus,
       bonusHours: RIKE_BONUS_HOURS,
 
       bonusXiuwei: Math.floor(healthyRate(p, now) * RIKE_BONUS_HOURS),
+
+      bank: { on: rikeBankOn(p), banked: Math.floor(Number(p.zhu?.rikeBank ?? 0)), room: rikeBankRoom(p) },
     },
     youli: {
       away: p.youli && now < p.youli.end ? p.youli : null,
+
+      sideDoor: p.youli ? null : sideYouliDoor(p, now),
+
+      first: youliFirst(p) ? YOULI_FIRST_MS : 0,
       options: youliOptions(p, now).map((o) => ({ ...o, lingshi: Math.round(YOULI_LINGSHI_PER_HOUR * o.hours * (1 + LINGSHI_REALM_SCALE * realmOf(p.level))), items: YOULI_ITEMS[o.hours] ?? 1, xiuwei: Math.floor(healthyRate(p, now) * o.hours * YOULI_XIUWEI_FACTOR) })),
       back: p.youliBack
         ? (() => {
             const s = YOULI.find((x) => x.id === p.youliBack?.story);
             const mt = p.youliBack?.meet ? meetText(p.youliBack.meet) : null;
-            return { title: mt?.title ?? s?.title ?? '', text: mt?.text ?? s?.text ?? '', meet: !!mt, keep: p.youliBack?.keep && s?.keep ? { name: s.keep, fresh: p.youliBack.keep.fresh } : null, hours: p.youliBack.hours, at: p.youliBack.at, lingshi: p.youliBack.lingshi, xiuwei: p.youliBack.xiuwei ?? 0, items: p.youliBack.items.map(itemView) };
+            return { title: mt?.title ?? s?.title ?? '', text: mt?.text ?? s?.text ?? '', meet: !!mt, keep: p.youliBack?.keep && s?.keep ? { name: s.keep, fresh: p.youliBack.keep.fresh } : null, hours: p.youliBack.hours, mins: p.youliBack.mins ?? null, at: p.youliBack.at, lingshi: p.youliBack.lingshi, xiuwei: p.youliBack.xiuwei ?? 0, items: p.youliBack.items.map(itemView) };
           })()
         : null,
     },
@@ -515,10 +764,84 @@ export function playerView(p: Player, c: ViewCtx) {
   };
 }
 
-export function rensheFull(id: string) {
+const zhuOutId = (p: Player): string => zhuStep(p)?.id ?? '';
+
+function jieView(p: Player) {
+  const m = jiedanMissing(p);
+  if (!m) return null;
+  return { chong: m.chong, yin: m.yin, chongWhere: chongSources(p).filter((x) => !x.done).map((x) => ({ id: x.id, name: stepName(p, x.id) })), yinWhere: m.yin ? (yinSource(p) && !yinSource(p)?.done ? { id: (yinSource(p) as { id: string }).id, name: stepName(p, (yinSource(p) as { id: string }).id) } : null) : null };
+}
+
+export function sectPickOf(p: Player) {
+  return sectChoices(p).map((s) => ({ id: s.id, name: s.name, side: s.side, fit: sectFit(p, s), master: s.master, npc: s.npc, guide: !!s.guide, envoy: s.envoy ?? null, pitch: fillText(p, SECT_TEXT[s.id]?.pitch ?? ''), place: SECT_TEXT[s.id]?.place ?? '', feature: SECT_TEXT[s.id]?.feature ?? '', detail: boonDetail(s.id), gongfa: itemView(s.gongfa[0] as string), ...xuanLines(s.id) }));
+}
+function xuanLines(id: string) {
+  const c = XUAN_CARDS[id];
+  return c ? { de: c.de.split('；'), xian: c.xian.split('；'), dan: c.dan.split('；') } : { de: [], xian: [], dan: [] };
+}
+export function sectOut(p: Player, now: number) {
+  const s = sectOf(p);
+  const ex = p.expel ? { id: p.expel.sect, name: sectById(p.expel.sect)?.name ?? '', at: p.expel.at, until: p.expel.until, late: now >= p.expel.until, lines: fillText(p, SECT_TEXT[p.expel.sect]?.expel ?? []) } : null;
+  if (!s) return ex ? { id: null, expel: ex } : null;
+  const t = SECT_TEXT[s.id];
+  const bio = NPC_BY_ID.get(s.npc) ?? SECT_MASTERS.find((x) => x.id === s.npc);
+  return {
+    id: s.id,
+    name: s.name,
+    side: s.side,
+    master: s.master,
+    npc: s.npc,
+    guide: !!s.guide,
+    qi: s.qi,
+    feature: t?.feature ?? '',
+    detail: boonDetail(s.id),
+    place: t?.place ?? '',
+    rival: sectById(s.rival)?.name ?? '',
+    masterBio: bio?.bio ?? '',
+    masterMotto: bio?.motto ?? '',
+    gongfa: s.gongfa.slice(0, 2).map((id, i) => ({ ...itemView(id), have: (p.inv[id] ?? 0) > 0, when: i === 0 ? '筑基时传' : '结丹时传' })),
+
+    expelAt: s.side === 'zheng' ? -SECT_EXPEL : SECT_EXPEL,
+    expel: null,
+  };
+}
+
+export function rensheFull(id: string, mo = false) {
   const r = rensheOf(id);
   if (!r) return null;
-  return { ...r, matchName: rensheOf(r.match)?.name ?? '', clashName: rensheOf(r.clash)?.name ?? '' };
+  const m = mo ? RENSHE_MO[id] : undefined;
+  return { ...r, ...(m ?? {}), mo: !!m, matchName: rensheOf(r.match)?.name ?? '', clashName: rensheOf(r.clash)?.name ?? '' };
+}
+
+const isMo = (o: Player): boolean => campOf(o) === 'mo' || (!o.sect && o.expel?.from === 'mo');
+const rensheName = (o: Player): string | null => (isMo(o) ? RENSHE_MO[o.renshe]?.name : undefined) ?? rensheOf(o.renshe)?.name ?? null;
+
+export function shimenOut(p: Player, now: number) {
+  const v = shimenView(p, now);
+  if (!v) return null;
+  const mz = mizangView(p, now);
+  const yz = v.yueli.zhuyao ? { ...v.yueli.zhuyao, name: itemView(v.yueli.zhuyao.id as string).name } : null;
+  return { ...v, yueli: { ...v.yueli, zhuyao: yz }, mizang: mz ? { ...mz, zhuyaoName: itemView(mz.zhuyao).name, fangs: mz.fangs.map((id) => ({ id, name: itemView(id).name })) } : null, ranks: v.ranks.map((r) => (r.up && 'fang' in r.up && r.up.fang ? { ...r, up: { ...r.up, fangName: itemView(r.up.fang).name } } : r)), news: v.news.map((n) => (n.k === 'up' ? { ...n, ...(n.item ? { itemName: itemView(n.item).name, itemCat: itemView(n.item).cat } : {}), ...(n.fang ? { fangName: itemView(n.fang).name } : {}) } : n)) };
+}
+
+export const sectTitle = (o: Player): string[] => (o.sect && !o.npc && o.shimen ? [`${sectById(o.sect)?.name ?? ''} · ${shimenRankName(o)}`] : []);
+
+export function sectBrief(o: Player, me?: Player, now = 0) {
+  if (!o.sect || o.npc) return null;
+  const s = sectById(o.sect);
+  if (!s) return null;
+  const rankName = shimenRankName(o);
+  return {
+    id: s.id,
+    name: s.name,
+    side: s.side,
+    rank: shimenRank(o),
+    rankName,
+    label: `${s.name} · ${rankName}`,
+    mate: !!me && mateOf(me, o),
+    remembers: !!me && remembers(o, me, now),
+    rival: !!me && rivalEdge(me, o) > 0,
+  };
 }
 
 export function pubId(seed: number, id: string): string {
@@ -528,9 +851,9 @@ export function pubId(seed: number, id: string): string {
 export function notorious(o: Player, now: number): boolean {
   return isXiong(o, now) || titleBonusAt(o, 'e', now) > 0;
 }
-const campName = (o: Player) => (campOf(o) === 'zheng' ? '正道' : campOf(o) === 'mo' ? '魔道' : '散修');
-function personView(o: Player, now: number, seed: number) {
-  return { id: pubId(seed, o.id), npc: o.npc ?? null, daohao: o.daohao, xingxiang: o.xingxiang, realmName: levelName(o.level), camp: campOf(o), campName: campName(o), status: statusAt(o, now), renshe: rensheOf(o.renshe)?.name ?? null, xiong: notorious(o, now), titles: [...titlesOf(o, now), ...(o.heirs ?? []).map((n) => `${n}传人`)], realm: realmOf(o.level) };
+const campName = (o: Player) => (campOf(o) === 'zheng' ? '正道' : campOf(o) === 'mo' ? '魔道' : o.zhu && !o.sect ? '未入宗门' : '散修');
+function personView(o: Player, now: number, seed: number, me?: Player) {
+  return { sect: sectBrief(o, me, now), id: pubId(seed, o.id), npc: o.npc ?? null, daohao: o.daohao, xingxiang: o.xingxiang, realmName: levelName(o.level), camp: campOf(o), campName: campName(o), status: statusAt(o, now), renshe: rensheName(o), xiong: notorious(o, now), titles: [...sectTitle(o), ...titlesOf(o, now), ...(o.qf?.title && now < o.qf.title.until ? [o.qf.title.name] : []), ...(o.heirs ?? []).map((n) => `${n}传人`)], realm: realmOf(o.level) };
 }
 
 function prepFor(r: MiRealm, p: Player): { gongfa: string | null; fabao: string[]; gain: number } | null {
@@ -546,11 +869,11 @@ function realmCard(r: MiRealm, layer: 0 | 1 | 2, p: Player) {
   return {
     id: r.id,
     name: r.name,
-    source: r.source,
     art: r.art,
     tagline: r.tagline,
-    camp: r.camp,
-    campName: r.camp ? CAMP3_NAME[r.camp] : null,
+
+    camp: r.camp === 'san' && p.zhu && campOf(p) !== 'san' ? null : r.camp,
+    campName: r.camp && !(r.camp === 'san' && p.zhu && campOf(p) !== 'san') ? CAMP3_NAME[r.camp] : null,
     qi: r.qi,
     qiName: QI_NAME[r.qi],
     loot: r.loot,
@@ -565,6 +888,26 @@ function realmCard(r: MiRealm, layer: 0 | 1 | 2, p: Player) {
     matchMult: themeMult(th),
     prep: prepFor(r, p),
   };
+}
+
+function storyKeeps(p: Player): { id: string; name: string; from: string; note: string }[] {
+  const z = p.zhu;
+  if (!z || z.old) return [];
+  const i = zhuSeq(p).findIndex((x) => x.id === 'c1_xiaoping');
+  if (i < 0 || z.at <= i) return [];
+  return [{ id: 'zhu_xiaoping', name: '小瓶', from: '', note: '小瓶：张铁交给你的那只淡绿小瓶，瓶口封得严丝合缝，拧不开。留作念想，不能卖，也不能用。' }];
+}
+
+function qfKeeps(p: Player): { id: string; name: string; from: string; note: string }[] {
+  if (!caiOn()) return [];
+  return caiHave(p).by.map((x) => ({ id: `qfcai_${x.place}`, name: `${x.name} ${caiText(x.units)}`, from: '', note: `${x.name}：${QUANFU_TEXT.places.find((pl) => pl.id === x.place)?.cai.flavor ?? ''}（眼下存着 ${caiText(x.units)}，妖材合满六份，去全服秘境那一页换一味主药。）` }));
+}
+
+function zhuDoorOf(p: Player): { place: string; step: string } | null {
+  const s = p.zhu ? zhuStep(p) : null;
+  if (!s || zhuWait(p)) return null;
+  const g = goalOf(p, s);
+  return g?.kind === 'event' && g.event === 'mijing_result' ? { place: stepName(p, s.id), step: s.id } : null;
 }
 
 export function mijingView(p: Player, w: World, now: number) {
@@ -602,7 +945,12 @@ export function mijingView(p: Player, w: World, now: number) {
       ...card,
       bossWin: first ? 1 : duelWinProb({ power, yun: 0 }, { power: stagePower(realm, 'boss', early ? 3 : MI_LATE.stages - 1), yun: 0 }),
 
+      bossOwn: duelWinProb({ power, yun: 0 }, { power: stagePower(realm, 'boss', early ? 3 : MI_LATE.stages - 1), yun: 0 }),
+      firstDone: !!p.mjFirstDone,
+
       first,
+
+      trips: { n: p.mjDay?.day === resetDay(now) ? p.mjDay.n : 0, full: MI_FULL_PER_DAY, extra: MI_EXTRA_LOOT },
       depths: early ? MI_DEPTHS.map((d, i) => ({ depth: i, name: d.name, stages: d.stages, hours: first ? (d.stages * FIRST_TRIP_STEP_MIN) / 60 : d.hours, boss: d.boss })) : null,
       late: early ? null : { stages: MI_LATE.stages, hours: MI_LATE.hours, bossAt: MI_LATE.stages * MI_LATE.stepHours },
 
@@ -621,6 +969,36 @@ export function mijingView(p: Player, w: World, now: number) {
         ? '没带管用的护符、遁符：化神起护身符要玄品以上（只在秘境里得），遁符坊市有卖。'
         : '没带护符、遁符：坊市几十灵石一张，护符挡一次伤，遁符保命。',
     newbie: p.newbieUntil > now ? p.newbieUntil : null,
+
+    next: nextDoor(p, w, now),
+
+    zhuDoor: zhuDoorOf(p),
+
+    sideDoor: zhuDoorOf(p) ? null : sideMijingDoor(p, now),
+  };
+}
+
+function haichaNames(p: Player) {
+  return { step: (id: string) => stepName(p, id), todo: (id: string) => stepTodo(p, id) };
+}
+
+function nextDoor(p: Player, w: World, now: number) {
+  const realm = realmOf(p.level);
+  const to = realm + 1;
+  if (to >= REALMS.length) return null;
+  const hc = gateHaicha(p, now, haichaNames(p), realm);
+  const r = upcoming(w.seed, to, now, 1)[0]?.realm;
+  const card = r ? realmCard(r, miLayerOf(to), p) : null;
+  const tier = BASE_LOOT_TIER[to] as number;
+  const drops: string[] = [];
+  if (card?.treasures.length) drops.push(`招牌宝物：${card.treasures.slice(0, 3).map((x: { name: string }) => `「${x.name}」`).join('')}（眼下开的是${card.name}）`);
+  drops.push(`功法、法宝：多是${TIER_NAME[tier]}，运气好出${TIER_NAME[Math.min(5, tier + 1)]}`);
+  drops.push(`丹药：${to * 4 < 12 ? '突破丹' : '渡劫丹'}掉得最多，打坐的丹药也有`);
+  return {
+    realmName: REALMS[to],
+    door: [`入${REALMS[to]}期：先修满${REALMS[realm]}四层，冲过那一关`, '人在山中：不在游历，也不在别的秘境里'],
+    drops,
+    haicha: hc,
   };
 }
 
@@ -637,7 +1015,7 @@ export function enemiesView(p: Player, w: World, now: number) {
       const myInst = instOf(calDay(now), realmOf(p.level));
       const b = bountyOn(w, o, now);
       return {
-        ...personView(o, now, w.seed),
+        ...personView(o, now, w.seed, p),
         why: e.why,
         times: e.times,
         at: e.at,
@@ -662,7 +1040,7 @@ export function bountiesView(p: Player, w: World, now: number) {
       const b = bountyOn(w, o, now);
       const seen = enemyIds.has(o.id) || notorious(o, now);
       return {
-        ...personView(o, now, w.seed),
+        ...personView(o, now, w.seed, p),
         players: b.players,
         tiandao: b.tiandao,
         total: b.players + b.tiandao,
@@ -675,7 +1053,7 @@ export function bountiesView(p: Player, w: World, now: number) {
     .slice(0, 20);
 }
 
-export function boardsView(w: World, now: number) {
+export function boardsView(w: World, now: number, me?: Player) {
   const players = [...w.players.values()];
   const wk = resetWeek(now);
   const bonusText: Record<string, (r: number) => string> = { xiuwei: () => '', jin: () => '', duobao: (r: number) => `秘境灵石 +${Math.round((BOARD_BONUS.duobao[r] as number) * 100)}%`, e: (r: number) => `斗法战力 +${Math.round((BOARD_BONUS.e[r] as number) * 100)}%，行踪人人看得见`, shan: (r: number) => `打坐 +${Math.round((BOARD_BONUS.shan[r] as number) * 100)}%` };
@@ -683,7 +1061,7 @@ export function boardsView(w: World, now: number) {
     board: b,
     name: BOARD_NAME[b],
     titles: BOARD_TITLES[b].map((t, i) => ({ title: t as string, bonus: (bonusText[b] as (r: number) => string)(i) })).filter((x) => x.title),
-    live: rankOf(players, b, wk, now).map((r) => ({ daohao: r.daohao, value: b === 'xiuwei' ? levelName(r.value) : b === 'jin' ? `破 ${r.value} 层` : r.value })),
+    live: rankOf(players, b, wk, now).map((r) => ({ sect: sectBrief(w.players.get(r.id) as Player, me, now), daohao: r.daohao, value: b === 'xiuwei' ? levelName(r.value) : b === 'jin' ? `破 ${r.value} 层` : r.value })),
     last: (w.boards.last[b] ?? []).map((r, i) => ({ daohao: r.daohao, value: r.value, title: i < 3 && BOARD_TITLES[b][i] ? (BOARD_TITLES[b][i] as string) : null })),
   }));
 }

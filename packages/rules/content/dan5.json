@@ -1,0 +1,272 @@
+[
+ {
+  "id": "yao_zhu_0",
+  "name": "凝露草",
+  "tier": 0,
+  "cat": "special",
+  "effect": "zhuyao",
+  "icon": "cao_huangjing",
+  "source": "原创",
+  "flavor": "长在背阴的石缝里，天不亮就得采，日头一晒，叶尖的露便散了。药铺的伙计管它叫半日草。"
+ },
+ {
+  "id": "yao_zhu_1",
+  "name": "玉髓芝",
+  "tier": 1,
+  "cat": "special",
+  "effect": "zhuyao",
+  "icon": "cao_fuling",
+  "source": "原创",
+  "flavor": "采芝人在崖下蹲了三日，等它长到巴掌大。割下时断口渗出乳白的汁，沾在指头上，洗不掉。"
+ },
+ {
+  "id": "yao_zhu_3",
+  "name": "千年雪参",
+  "tier": 3,
+  "cat": "special",
+  "effect": "zhuyao",
+  "icon": "cao_xuelian",
+  "source": "原创",
+  "flavor": "参须上缠着几圈冰纹，像被谁用线勒过。老药贩说，那是它在雪里熬过的年头。"
+ },
+ {
+  "id": "yao_zhu_4",
+  "name": "九叶还魂草",
+  "tier": 4,
+  "cat": "special",
+  "effect": "zhuyao",
+  "icon": "cao_jiuye",
+  "source": "原创",
+  "flavor": "九片叶子，一片也不许缺，缺了的药铺不收。采它的人，十个里头回来六个。"
+ },
+ {
+  "id": "yao_zhu_5",
+  "name": "万年灵乳",
+  "tier": 5,
+  "cat": "special",
+  "effect": "zhuyao",
+  "icon": "cao_lingzhu",
+  "source": "原创",
+  "flavor": "石窟顶上一滴一滴落下来，万年才积得一小盏。盛它的玉碗，后来成了谁家的传家宝。"
+ },
+ {
+  "id": "fang_xisuidan",
+  "name": "洗髓丹方",
+  "tier": 1,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "方子抄在半张账页背面，墨迹洇开了一角。落款只有一个罗字，不知是哪家药铺的账房。"
+ },
+ {
+  "id": "fang_jiangchendan",
+  "name": "降尘丹方",
+  "tier": 3,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "写在一片薄薄的玉简里，神识探进去，先看见一行小字：此丹须在无风的夜里开炉。"
+ },
+ {
+  "id": "fang_jiuqulingshendan",
+  "name": "九曲灵参丹方",
+  "tier": 4,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "纸页折过九折，每一折上画着一道弯，到末一折才露出药名。传方的人，说话也是这般绕。"
+ },
+ {
+  "id": "fang_shouxindan",
+  "name": "守心丹方",
+  "tier": 1,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "抄方的人字写得工整，却把忌酒二字描了又描，纸都磨毛了。想来是吃过亏的。"
+ },
+ {
+  "id": "fang_bileidan",
+  "name": "避雷丹方",
+  "tier": 2,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "方子夹在一本旧经书里，书页间还压着一片焦黑的叶子。翻开时，叶子碎成了末。"
+ },
+ {
+  "id": "fang_zixiaodan",
+  "name": "紫霄丹方",
+  "tier": 3,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "用紫墨写成，字迹在日光下略略发红。原主人说，这方子是他师父渡劫前一夜誊给他的。"
+ },
+ {
+  "id": "fang_pileidan",
+  "name": "辟雷丹方",
+  "tier": 4,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "残了半页，缺的那半页写的什么，没人知道。炼过这丹的人，都说是照着前半页悟出来的。"
+ },
+ {
+  "id": "fang_jinyehuandan",
+  "name": "金液还丹方",
+  "tier": 5,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "不是纸，是一片温温的玉，贴在掌心，能觉出药香。上面的字随人的心思换着写，读三遍才读得全。"
+ },
+ {
+  "id": "fang_guan_2",
+  "name": "凝婴丹方",
+  "tier": 2,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "方首写着四个字：一生一回。落笔很轻，像是写的人自己也不太信。"
+ },
+ {
+  "id": "fang_guan_3",
+  "name": "引神丹方",
+  "tier": 2,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "字是用针尖划在薄铜片上的，对着灯才看得清。铜片边缘磨得发亮，不知被人摩挲过多少回。"
+ },
+ {
+  "id": "fang_guan_4",
+  "name": "归虚丹方",
+  "tier": 3,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "方子很短，只有七味药，药名之间全是空白。老炼丹师说，那些空白，才是方子。"
+ },
+ {
+  "id": "fang_guan_5",
+  "name": "合道丹方",
+  "tier": 3,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "两张残页，各缺一角，拼在一处才严丝合缝。拼它们的人，原是一对师兄弟。"
+ },
+ {
+  "id": "fang_guan_6",
+  "name": "通玄丹方",
+  "tier": 4,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "藏在一只空药瓶的底托下面。瓶是旧瓶，托是新托，不知是哪一任主人悄悄换的。"
+ },
+ {
+  "id": "fang_guan_7",
+  "name": "应劫丹方",
+  "tier": 4,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "抄本的页脚都卷了，每页都有人用指甲掐过的细痕，像是掐着日子在算。"
+ },
+ {
+  "id": "fang_guan_8",
+  "name": "登仙丹方",
+  "tier": 5,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "原创",
+  "flavor": "没有字。把它放在炉边烤，字才一行一行浮出来，烤过了又隐去。据说只能读一回。"
+ },
+ {
+  "id": "dan_guan_2",
+  "name": "凝婴丹",
+  "tier": 2,
+  "cat": "dan",
+  "effect": "guan",
+  "icon": "dan_tupo_3",
+  "source": "原创",
+  "flavor": "色如凝脂，入口即化，吞下去，小腹里像有谁轻轻按了一下。炼丹的人说，那是丹在认主。"
+ },
+ {
+  "id": "dan_guan_3",
+  "name": "引神丹",
+  "tier": 2,
+  "cat": "dan",
+  "effect": "guan",
+  "icon": "dan_dujie_3",
+  "source": "原创",
+  "flavor": "药香淡得几乎闻不见，倒是盛它的玉盒，三年之内都带着一缕清气。"
+ },
+ {
+  "id": "dan_guan_4",
+  "name": "归虚丹",
+  "tier": 3,
+  "cat": "dan",
+  "effect": "guan",
+  "icon": "dan_tupo_3",
+  "source": "原创",
+  "flavor": "丹身有细细的云纹，对着光转动，纹路便跟着转。炼成这一炉的人，后来再没开过炉。"
+ },
+ {
+  "id": "dan_guan_5",
+  "name": "合道丹",
+  "tier": 3,
+  "cat": "dan",
+  "effect": "guan",
+  "icon": "dan_dujie_3",
+  "source": "原创",
+  "flavor": "一粒丹分作两半，一半服下，一半留在瓶中。服的人醒来，总觉得瓶里那半粒在看着他。"
+ },
+ {
+  "id": "dan_guan_6",
+  "name": "通玄丹",
+  "tier": 4,
+  "cat": "dan",
+  "effect": "guan",
+  "icon": "dan_tupo_3",
+  "source": "原创",
+  "flavor": "通体乌黑，唯有丹心一点银白。有人把它比作黑夜里的灯，也有人说，那是一只睁着的眼。"
+ },
+ {
+  "id": "dan_guan_7",
+  "name": "应劫丹",
+  "tier": 4,
+  "cat": "dan",
+  "effect": "guan",
+  "icon": "dan_dujie_3",
+  "source": "原创",
+  "flavor": "劫云聚起的那天，服它的人嘴里是苦的。等雷声滚过去，才尝出一丝回甘。"
+ },
+ {
+  "id": "dan_guan_8",
+  "name": "登仙丹",
+  "tier": 5,
+  "cat": "dan",
+  "effect": "guan",
+  "icon": "dan_dujie_3",
+  "source": "原创",
+  "flavor": "世上没有人亲眼见过它炼成。只知道每隔一两百年，会有一只空炉从某个洞府里被抬出来。"
+ }
+]

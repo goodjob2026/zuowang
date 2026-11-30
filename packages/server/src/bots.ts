@@ -8,6 +8,8 @@ import {
   RENSHE,
   XINGXIANG,
   attempt3,
+  guanNeed,
+  addItem,
   autoPlan3,
   isJie3,
   preview3,
@@ -101,6 +103,9 @@ export function botTurn(w: World, p: Player, now: number, rng: Rng, out: (id: st
 
   if (gateOf(p.level) >= 0 && p.xiuwei >= need(p.level) && !p.stay && !(p.youli && now < p.youli.end) && statusAt(p, now) !== 'dying') {
     const gate = gateOf(p.level);
+
+    const gneed = guanNeed(p);
+    if (gneed && (p.inv[gneed] ?? 0) < 1) addItem(p, gneed, 1);
     const pills = owned(p, (x) => x.cat === 'dan' && x.effect === (gate < 3 ? 'tupo' : 'dujie'))
       .sort((a, b) => b.tier - a.tier)
       .slice(0, 3)

@@ -9,6 +9,7 @@ import { type LedgerEntry, NPCS, NPC_BY_ID, type NpcDef, attitudeOf, kinOf, reco
 import { rollItem } from './mijing.ts';
 import type { Out } from './nemesis.ts';
 import { type Player, addItem, bestFabao, braceletSlots, isActive, newPlayer, realmOf, statusAt } from './player.ts';
+import { npcSect } from './sect.ts';
 import { chooseQiyu } from './qiyu.ts';
 import { pool } from './quiz.ts';
 import { type RegionWorld, enterBlock, enterRegion, isEarly, occupants, todayRealm } from './region.ts';
@@ -57,6 +58,7 @@ export function makeNpc(def: NpcDef, realm: number, now: number, rng: Rng): Play
   const renshe = RENSHE.find((r) => r.xinxing === def.xinxing && r.dong === def.dong && r.qing === def.qing) ?? RENSHE.find((r) => r.xinxing === def.xinxing);
   const p = newPlayer({ id: def.id, daohao: def.name, gender: def.gender, xinxing: def.xinxing, xingxiang: (looks[Math.floor(rng.nextFloat() * looks.length)] ?? looks[0])!.id, shane: def.camp === 'zheng' ? 120 : def.camp === 'mo' ? -120 : 0, now, renshe: renshe?.id });
   p.npc = def.id;
+  npcSect(p);
   p.npcHome = realm;
   p.level = realm * LAYERS_PER_REALM + Math.floor(rng.nextFloat() * LAYERS_PER_REALM);
   p.maxLevel = p.level;

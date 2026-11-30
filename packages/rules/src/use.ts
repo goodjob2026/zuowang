@@ -1,6 +1,7 @@
 import { HEAL_DYING_CUT_MS, HEAL_HURT_CUT_MS, HURT_MS, ZUO_BUFF_MS, ZUO_DAN } from './config.ts';
 import { item } from './content.ts';
 import type { GameEvent } from './events.ts';
+import { zuoEfficacy, zuoNote } from './dan.ts';
 import { type Player, bank, heal, removeItem, statusAt } from './player.ts';
 
 export function equipGongfa(p: Player, id: string, now: number): GameEvent[] {
@@ -48,9 +49,13 @@ export function useItem(p: Player, id: string, now: number): GameEvent[] {
     return ev;
   }
   if (it.effect === 'zuo') {
+
+    const eff = zuoEfficacy(p, now);
+    if (eff <= 0) throw new Error('今日已服了三粒，药力已满，再吃也是白费，明日五更再来');
     removeItem(p, id);
     bank(p, now);
-    const v = ZUO_DAN[it.tier] as number;
+    zuoNote(p, now);
+    const v = (ZUO_DAN[it.tier] as number) * eff;
     p.buffs.push({ kind: 'zuo', value: v, until: now + ZUO_BUFF_MS });
     ev.push({ kind: 'buff', value: v, until: now + ZUO_BUFF_MS });
     return ev;

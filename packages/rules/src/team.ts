@@ -8,6 +8,7 @@ import { SeededRng, hashSeed } from './rng.ts';
 import { resetDay } from './time.ts';
 import { calDay } from './calendar.ts';
 import { closeYuan, yuanOf } from './yuan.ts';
+import { sideMates } from './side.ts';
 
 export interface TeamOpts {
   depth?: 0 | 1 | 2;
@@ -42,6 +43,8 @@ export function mateCandidates(w: RegionWorld, p: Player, now: number): MateCand
     if (!o || o.npc || o.needRebirth || !isActive(o, now) || realmOf(o.level) !== realmOf(p.level)) continue;
     out.push({ id: o.id, name: o.daohao, kind: 'friend', odds: 1, busy: false, sworn: false, full: false, no: o.shenDay === day ? '他今天已经出过一回神念' : null });
   }
+
+  for (const m of sideMates(p)) out.push({ id: m.id, name: m.name, kind: 'npc', odds: 1, busy: false, sworn: false, full: false, no: null });
   const npcs: MateCand[] = [];
   for (const o of w.players.values()) {
     if (!o.npc || o.needRebirth || o.id === p.id || realmOf(o.level) !== realmOf(p.level)) continue;
@@ -60,6 +63,7 @@ export function mateCandidates(w: RegionWorld, p: Player, now: number): MateCand
 }
 
 export function teamBlock(w: RegionWorld, p: Player, toId: string, now: number): string | null {
+  if (toId.startsWith('side:')) return sideMates(p).some((m) => m.id === toId) ? enterBlock(w, p, undefined, now) : '没有这个人';
   const t = w.players.get(toId);
   if (!t || t.id === p.id || t.needRebirth) return '没有这个人';
   const why = enterBlock(w, p, undefined, now);
@@ -80,6 +84,10 @@ function go(w: RegionWorld, p: Player, o: TeamOpts, now: number, out: Out, mate:
 export function teamInvite(w: RegionWorld, p: Player, toId: string, o: TeamOpts, now: number, out: Out): GameEvent[] {
   const why = teamBlock(w, p, toId, now);
   if (why) throw new Error(why);
+  if (toId.startsWith('side:')) {
+    const m = sideMates(p).find((x) => x.id === toId) as { id: string; name: string };
+    return [{ kind: 'team_go', with: m.name, mode: 'aid' }, ...go(w, p, o, now, out, { pid: m.id, name: m.name, mode: 'aid', lead: true })];
+  }
   const t = w.players.get(toId) as Player;
   const day = resetDay(now);
   if (!t.npc) {

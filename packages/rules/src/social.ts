@@ -1,3 +1,4 @@
+import { mateOf } from './tongmen.ts';
 import { type LedgerWorld, record } from './ledger.ts';
 import { TRUST_GAIN, addTrust } from './trust.ts';
 import { CATCHUP_RATE, GIFT_PER_DAY, ZHIDIAN_GET_PER_DAY, ZHIDIAN_GIVE_PER_DAY, ZHIDIAN_HOURS, ZHIDIAN_SHANE } from './config.ts';
@@ -30,7 +31,7 @@ export function gift(p: Player, to: Player | undefined, id: string, now: number,
   p.giftDay = resetDay(now);
   addTrust(t, p.id, TRUST_GAIN.gift);
   out(t.id, { kind: 'gift_got', from: p.daohao, item: id });
-  return [{ kind: 'gift_sent', to: t.daohao, item: id }];
+  return [{ kind: 'gift_sent', to: t.daohao, item: id }, ...(mateOf(p, t) ? [{ kind: 'tongmen_gift', to: t.daohao, item: id }] : [])];
 }
 
 export function giftNpc(w: LedgerWorld, p: Player, to: Player | undefined, id: string, now: number): GameEvent[] {

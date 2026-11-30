@@ -1,6 +1,8 @@
 import { LAYERS_PER_REALM, REBIRTH_PROTECT_MS, need } from './config.ts';
 import type { GameEvent } from './events.ts';
 import { type Player, bank, realmOf, removeItem, setStatus } from './player.ts';
+import { hasBoon } from './sectside.ts';
+import { SECT_BOON } from './config.ts';
 
 export type DeathCause = 'jie' | 'mijing' | 'zhan';
 
@@ -20,7 +22,7 @@ export function die(p: Player, cause: DeathCause, now: number, events: GameEvent
   p.status = 'ok';
   p.statusUntil = 0;
   p.dantian = { qi: 0, sitMs: 0, lostMs: 0, since: now };
-  p.protectUntil = now + REBIRTH_PROTECT_MS;
+  p.protectUntil = now + REBIRTH_PROTECT_MS * (hasBoon(p, 'ming') ? SECT_BOON.mingProtect : 1);
   p.deaths += 1;
   p.needRebirth = true;
   delete p.slainBy;

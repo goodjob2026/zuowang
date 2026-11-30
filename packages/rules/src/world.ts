@@ -9,6 +9,7 @@ import { type Stay, stayJobs } from './region.ts';
 import { type Board, type Boards, newBoards, resetWeek, settleWeek } from './weekly.ts';
 import { type Inherit, firstInheritAt, inheritJobs, pruneInherits } from './inherit.ts';
 import { SeededRng, hashSeed } from './rng.ts';
+import { type QfState, quanfuJobs } from './quanfu.ts';
 import { addDays, atJst, dayKey, resetDay } from './time.ts';
 
 export interface World {
@@ -28,6 +29,7 @@ export interface World {
   leadDay: string;
   ledger: LedgerEntry[];
   npcs: NpcState;
+  quanfu?: QfState;
 }
 export type Emit = (playerId: string, events: GameEvent[], at: number) => void;
 
@@ -103,6 +105,7 @@ export function tickWorld(w: World, now: number, emit: Emit): number {
     wk = next;
   }
   jobs.push(...inheritJobs(w, now, emit));
+  jobs.push(...quanfuJobs(w, now, emit));
 
   const today = resetDay(now);
   if (w.leadDay !== today) {

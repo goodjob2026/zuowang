@@ -1,8 +1,8 @@
-import { GATE_VISIT_CAP, GATES, JIE3_FABAO_BONUS, JIE3_FELL_DEATH, JIE3_FROM_GATE, JIE3_GUARD_MULT, JIE3_PILL_MULT, JIE3_SAFE_DYING, JIE3_STRIKE_MAX, JIE3_WEIGHTS, JIE_DYING_MID, PILL_BONUS, SUCCESS_CAP } from './config.ts';
+import { DAN_NUM, GATE_VISIT_CAP, GATES, JIE3_FABAO_BONUS, JIE3_FELL_DEATH, JIE3_FROM_GATE, JIE3_GUARD_MULT, JIE3_PILL_MULT, JIE3_SAFE_DYING, JIE3_STRIKE_MAX, JIE3_WEIGHTS, JIE_DYING_MID, PILL_BONUS, SUCCESS_CAP } from './config.ts';
 import { item } from './content.ts';
 import type { GameEvent } from './events.ts';
 import { type Band, failOdds, pillFits, preview, settleGate } from './breakthrough.ts';
-import { type Player, bank, gateOf, removeItem } from './player.ts';
+import { type Player, addItem, bank, gateOf, removeItem } from './player.ts';
 import { type Rng, chance } from './rng.ts';
 
 export type JieChoice = { kind: 'endure' } | { kind: 'pill'; id: string } | { kind: 'fabao'; id: string } | { kind: 'guard' };
@@ -28,6 +28,8 @@ export interface Preview3 {
   falls: [{ death: number; dying: number }, { death: number; dying: number }, { death: number; dying: number }];
   ready: boolean;
   reason: string | null;
+
+  guan: { id: string; name: string; have: number; bonus: number } | null;
 }
 export interface JieVisit {
   helpers: { name: string }[];
@@ -107,12 +109,14 @@ export function preview3(p: Player, plan: JiePlan, now: number, visit?: JieVisit
     const dying = odds.band === 'safe' ? (JIE3_SAFE_DYING[i] as number) : (1 - death) * (odds.band === 'low' ? 1 : JIE_DYING_MID);
     return { death, dying };
   }) as Preview3['falls'];
-  return { gate: pv.gate, kind: pv.kind, base: pv.total, strikes, total, ...odds, falls, ready: pv.ready, reason: pv.reason };
+  return { gate: pv.gate, kind: pv.kind, base: pv.total, strikes, total, ...odds, falls, ready: pv.ready, reason: pv.reason, guan: pv.guan };
 }
 
 export function attempt3(p: Player, plan: JiePlan, now: number, rng: Rng, visit?: JieVisit): GameEvent[] {
   const pv = preview3(p, plan, now, visit);
   if (!pv.ready) throw new Error(pv.reason ?? 'not ready');
+
+  if (pv.guan && !removeItem(p, pv.guan.id)) throw new Error(`缺关口丹: ${pv.guan.id}`);
   bank(p, now);
   const ev: GameEvent[] = [];
   if (visit && (visit.foe || (plan.some((c) => c.kind === 'guard') && visit.helpers.length))) {
@@ -130,6 +134,11 @@ export function attempt3(p: Player, plan: JiePlan, now: number, rng: Rng, visit?
   }
   const fall = pv.falls[Math.min(2, passed)] as { death: number; dying: number };
   settleGate(p, { gate: pv.gate, kind: pv.kind, strikes: 3, failDeath: fall.death, failDying: fall.dying }, passed === 3, pv.total, now, rng, ev, { three: true, fell: passed === 3 ? null : passed });
+
+  if (passed < 3 && pv.guan && !p.needRebirth && chance(rng, DAN_NUM.guanRefund)) {
+    addItem(p, pv.guan.id, 1);
+    ev.push({ kind: 'guan_back', id: pv.guan.id });
+  }
   return ev;
 }
 

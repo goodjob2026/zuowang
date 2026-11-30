@@ -1,6 +1,29 @@
 import { randomBytes } from 'node:crypto';
 import {
   type GameEvent,
+  type QfStance,
+  QUANFU_TUNE,
+  qfCurrent,
+  qfSeen,
+  quanfuAct,
+  sideAccept,
+  sideAck,
+  sideBrew,
+  sideFight,
+  sideGive,
+  sideNote,
+  sideOf,
+  sidePick,
+  sideSeen,
+  sideStories,
+  sideTrack,
+  ZHU_SKEL,
+  sideMijingDoor,
+  sideYouliDoor,
+  quanfuBotStep,
+  quanfuClaim,
+  quanfuForceOpen,
+  quanfuSwap,
   PAY_PRODUCTS,
   type Player,
   type Product,
@@ -85,6 +108,7 @@ import {
   RUMOR_PAGE_DAYS,
   RUMOR_SHOW_MAX,
   SeededRng,
+  nextRoll,
   WENXIN,
   XINGXIANG,
   XINXING_DESC,
@@ -125,6 +149,15 @@ import {
   type Gender,
   fillDefaults,
   rikeTrack,
+  applyShane,
+  priceFor,
+  shimenEnsure,
+  shimenRank,
+  shimenReset,
+  shimenNewsAck,
+  yueliClaim,
+  zhuyaoGiftClaim,
+  mizangBuy,
   qiandao,
   resetWeek,
   startYouli,
@@ -154,11 +187,56 @@ import {
   levelName,
   type Rng,
   huTooWeak,
+  caiqi,
+  zhuTrack,
+  zhuPick,
+  zhuNew,
+  zhuSeen,
+  zhuTail,
+  zhuNote,
+  hasFeature,
+  type Feature,
+  zhuJi,
+  zhuFight,
+  zhuStep,
+  zhuWait,
+  goalOf,
+  zhujiByStory,
+  yingByStory,
+  yingStep,
+  zhuYing,
+  zhuGive,
+  matesActive,
+  jiedanMissing,
+  payBank,
+  zhuSeq,
+  sectSecond,
+  zhuSect,
+  danfang,
+  shopDailyLimit,
+  shopLeft,
+  zhuAdopt,
+  zhuMigrate,
+  ZHU_VER,
+  npcSect,
+  grantQiyu,
+  LIANQI_IDLE,
+  TONGMEN,
+  feudList,
+  matesOf,
+  qiecuo,
+  qiecuoBlock,
+  tongmenLeft,
+  zhidianTm,
+  zhidianTmBlock,
+  sectById,
+  shimenRankName,
 } from '@zuowang/rules';
 import type { Clock } from './clock.ts';
 import { type Db, tx } from './db.ts';
 import type { ImAdapter } from './im.ts';
-import { itemView, playerView, pubId, rensheFull, stayView , withScene } from './views.ts';
+import { itemView, playerView, pubId, rensheFull, sectBrief, sectTitle, stayView , withScene } from './views.ts';
+import { stepName, zhuEventText, zhuStories } from './zhutext.ts';
 import { notifyText } from './notify.ts';
 import { BOT_PREFIX, botSeed, botTurn, isBotUid } from './bots.ts';
 
@@ -228,6 +306,8 @@ export class Game {
     if (lg) this.w.ledger = JSON.parse(lg);
     const ns = meta('npcs');
     if (ns) this.w.npcs = JSON.parse(ns);
+    const qf = meta('quanfu');
+    if (qf) this.w.quanfu = JSON.parse(qf);
     const ld = meta('leadDay');
     if (ld) this.w.leadDay = ld;
     const enc = meta('encounterDay');
@@ -247,6 +327,24 @@ export class Game {
     }
     for (const r of db.prepare('SELECT data FROM bounties').all() as { data: string }[]) this.w.bounties.push(JSON.parse(r.data) as Bounty);
     for (const r of db.prepare('SELECT pair, at FROM met').all() as { pair: string; at: number }[]) this.w.met[r.pair] = r.at;
+
+    const adopt = !meta('zhu_adopted');
+
+    const migrate = !meta('zhu_table2');
+    tx(db, () => {
+      for (const p of this.w.players.values()) {
+        const before = p.sect;
+        npcSect(p);
+        let changed = p.sect !== before;
+        if (adopt && !p.npc && !p.zhu) {
+          zhuAdopt(p);
+          changed = true;
+        } else if (migrate && zhuMigrate(p)) changed = true;
+        if (changed) this.savePlayer(p);
+      }
+      if (adopt) this.saveMeta('zhu_adopted', '1');
+      if (migrate) this.saveMeta('zhu_table2', '1');
+    });
     tx(db, () => {
       if (!s) this.saveMeta('seed', String(worldSeed));
       this.saveMeta('encounterDay', this.w.encounterDay);
@@ -280,6 +378,7 @@ export class Game {
     this.saveMeta('leadDay', this.w.leadDay);
     this.saveMeta('ledger', JSON.stringify(this.w.ledger));
     this.saveMeta('npcs', JSON.stringify(this.w.npcs));
+    if (this.w.quanfu) this.saveMeta('quanfu', JSON.stringify(this.w.quanfu));
   }
   private saveWorldAll() {
     this.saveWorldAllBoards();
@@ -322,7 +421,11 @@ export class Game {
     const p = this.w.players.get(pid);
     if (!p || !ev.length) return;
     weeklyTrack(p, ev, at);
-    const extra = rikeTrack(p, ev, at);
+    const rike = rikeTrack(p, ev, at);
+    const zhu = zhuTrack(p, [...ev, ...rike], at);
+    zhuTail(p, zhu);
+    const side = sideTrack(p, ev, at);
+    const extra = [...rike, ...zhu, ...side];
     if (extra.length) this.log(pid, at, false, extra);
   }
 
@@ -359,7 +462,10 @@ export class Game {
 
   tick(): number {
     const n = this.txn(() => this.tickInner());
-    if (this.botCount > 0) this.runBots();
+    if (this.botCount > 0) {
+      this.runBots();
+      this.runQuanfuBots();
+    }
     return n;
   }
 
@@ -406,6 +512,19 @@ export class Game {
         this.act(uid, (p, t, out) => botTurn(this.w, p, t, rng, out), false);
       } catch (e) {
         console.error(JSON.stringify({ bot: uid, error: String(e) }));
+      }
+    }
+  }
+
+  private runQuanfuBots() {
+    const now = this.clock.now();
+    if (QUANFU_TUNE.off || !qfCurrent(this.w, now)) return;
+    for (const [uid, p] of this.byUid) {
+      if (!isBotUid(uid)) continue;
+      try {
+        this.act(uid, (pl, t, out) => quanfuBotStep(this.w, pl, t, (id, evs) => evs.forEach((e) => out(id, e))), false);
+      } catch (e) {
+        console.error(JSON.stringify({ bot: uid, quanfu: String(e), who: p.daohao }));
       }
     }
   }
@@ -588,6 +707,36 @@ export class Game {
     });
   }
 
+  onboardEnter(uid: string, xingxiang: string) {
+    return tx(this.db, () => {
+      this.tickInner();
+      const xx = XINGXIANG.find((x) => x.id === xingxiang);
+      if (!xx) throw new GameError('badXingxiang');
+      const now = this.clock.now();
+      const existing = this.byUid.get(uid);
+      if (existing && !existing.needRebirth) throw new GameError('alreadyOnboarded', 409);
+      const name = this.imNameOf(uid) || existing?.daohao || '无名';
+      if (existing) {
+        completeRebirth(existing, xx.id, xx.gender, xx.xinxing, name);
+        this.savePlayer(existing);
+        this.log(existing.id, now, true, [{ kind: 'rebirth', xingxiang: xx.id }]);
+      } else {
+        const id = `p_${uid}`;
+        const p = newPlayer({ id, daohao: name, gender: xx.gender, xinxing: xx.xinxing, xingxiang: xx.id, shane: 0, now });
+        p.zhu = zhuNew();
+        p.dantian.qi *= LIANQI_IDLE;
+        this.w.players.set(id, p);
+        this.byUid.set(uid, p);
+        this.uidOf.set(id, uid);
+        this.db.prepare('INSERT INTO players(id, uid, daohao, data, updated_at) VALUES(?, ?, ?, ?, ?)').run(id, uid, name, JSON.stringify(p), now);
+
+        this.joinRumor(name, now);
+      }
+      this.db.prepare('DELETE FROM onboarding WHERE uid = ?').run(uid);
+      return this.viewInner(uid);
+    });
+  }
+
   view(uid: string) {
     return this.txn(() => {
       this.tickInner();
@@ -610,19 +759,19 @@ export class Game {
     const fresh = this.db.prepare('SELECT id, at, kind, who, text FROM rumors WHERE id > ? ORDER BY id DESC LIMIT ?').all(seen.seen_rumor, RUMOR_SHOW_MAX * 4) as { id: number; at: number; kind: string; who: string; text: string }[];
     const rumors = [...fresh.filter((r) => !this.npcOnly(r)), ...fresh.filter((r) => this.npcOnly(r))].slice(0, RUMOR_SHOW_MAX).sort((a, b) => a.id - b.id);
 
-    const names: Record<string, { name: string; tier: number; icon: string }> = {};
+    const names: Record<string, { name: string; tier: number; icon: string; cat: string }> = {};
     const addName = (id: unknown) => {
       if (typeof id !== 'string' || names[id]) return;
       try {
         const it = item(id);
-        names[id] = { name: it.name, tier: it.tier, icon: it.icon };
+        names[id] = { name: it.name, tier: it.tier, icon: it.icon, cat: it.cat };
       } catch {
 
       }
     };
     for (const l of logs) {
       const d = l.data as Record<string, unknown>;
-      for (const k of ['item', 'got', 'gave', 'id']) addName(d[k]);
+      for (const k of ['item', 'got', 'gave', 'id', 'fang']) addName(d[k]);
       if (Array.isArray(d.items)) d.items.forEach(addName);
       if (Array.isArray(d.loot)) d.loot.forEach(addName);
     }
@@ -660,8 +809,11 @@ export class Game {
         throw new GameError(e instanceof Error ? e.message : String(e));
       }
       ev.push(...rikeTrack(p, ev, now));
+      ev.push(...zhuTrack(p, ev, now));
+      ev.push(...sideTrack(p, ev, now));
       weeklyTrack(p, ev, now);
-      this.log(p.id, now, true, ev);
+
+      this.log(p.id, now, true, ev.filter((e) => e.kind !== 'caiqi'));
       this.savePlayer(p);
       for (const [id, oev] of others) {
         const o = this.w.players.get(id);
@@ -674,15 +826,86 @@ export class Game {
       this.saveWorldAllBoards();
       this.flushRumors();
 
-      return { events: ev.map((e) => withScene(e as Record<string, unknown>, p.id, now) as GameEvent), view: withView ? this.viewInner(uid) : null };
+      return { events: ev.map((e) => zhuEventText(withScene(e as Record<string, unknown>, p.id, now) as GameEvent, p)), view: withView ? this.viewInner(uid) : null };
     });
+  }
+
+  private needOpen(uid: string, f: Feature) {
+    const p = this.byUid.get(uid);
+    if (p && !hasFeature(p, f)) throw new GameError('这一样还没开，先照主线往下走', 403);
   }
   private needAlive(p: Player) {
     if (p.needRebirth) throw new GameError('needRebirth', 409);
   }
 
   collect(uid: string) {
+    this.needOpen(uid, 'dantian');
     return this.act(uid, (p, now) => (this.needAlive(p), collect(p, now)));
+  }
+
+  caiqi(uid: string, n: number) {
+    return this.act(uid, (p, now) => {
+      this.needAlive(p);
+      const seq = (p.caiqi?.at ?? 0) + (p.caiqi?.left ?? 0) * 7919;
+      return caiqi(p, Number(n), now, new SeededRng(hashSeed(`${p.id}:caiqi:${now}:${seq}`)));
+    });
+  }
+
+  zhuSeen(uid: string, id: string) {
+    return this.act(uid, (p) => (zhuSeen(p, String(id)), []));
+  }
+
+  zhuNote(uid: string, key: string) {
+
+    return this.act(uid, (p, now) => (this.needAlive(p), zhuNote(p, String(key), now, matesActive(this.w.players.values(), p, now) === 0)));
+  }
+
+  zhuGive(uid: string, item?: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), zhuGive(p, item ? String(item) : undefined, now)));
+  }
+
+  zhuYing(uid: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), zhuYing(p, now)));
+  }
+
+  zhuStory(uid: string) {
+    return { stories: zhuStories(this.player(uid)) };
+  }
+  testForceZhu(outcome: string) {
+    this.forceZhu = (['win', 'lose'] as const).find((x) => x === outcome) ?? null;
+    return { forceZhu: this.forceZhu };
+  }
+
+  forceZhu: 'win' | 'lose' | null = null;
+  private zhuRng(p: Player, now: number, tag: string): Rng {
+    if (this.forceZhu) {
+      const roll = this.forceZhu === 'win' ? 0 : 0.99999;
+      this.forceZhu = null;
+
+      return { nextFloat: () => roll } as Rng;
+    }
+    return new SeededRng(hashSeed(`${p.id}:${tag}:${now}:${p.uidSeq}:${p.zhu?.at ?? 0}:${p.lingshi}:${nextRoll(p)}`));
+  }
+
+  zhuJi(uid: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), zhuJi(p, now, this.zhuRng(p, now, 'ji'))));
+  }
+
+  zhuFight(uid: string) {
+    return this.act(uid, (p, now, out) => (this.needAlive(p), zhuFight(this.w, p, now, this.zhuRng(p, now, `fight${((p.zhu?.storyLost as Record<string, number> | undefined) ?? {})[zhuStep(p)?.id ?? ''] ?? 0}${p.zhu?.qimanLost ? 'q' : ''}`), out)));
+  }
+
+  sectJoin(uid: string, id: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), zhuSect(p, String(id), now)));
+  }
+
+  danfang(uid: string, tier: number, pill?: string) {
+    this.needOpen(uid, 'danfang');
+    return this.act(uid, (p, now) => (this.needAlive(p), danfang(p, pill ? { pill } : Math.floor(Number(tier)), now, this.zhuRng(p, now, 'danfang'))));
+  }
+
+  zhuPick(uid: string, id: string, choice: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), zhuPick(p, String(id), String(choice), now)));
   }
   gatePreview(uid: string, pills: string[]) {
     const p = this.player(uid);
@@ -712,9 +935,10 @@ export class Game {
     };
   }
   jieAttempt(uid: string, plan: JiePlan) {
+    this.needOpen(uid, 'gate');
     return this.act(uid, (p, now) => {
       this.needAlive(p);
-      let rng: Rng = new SeededRng(hashSeed(`${p.id}:gate:${now}:${p.uidSeq}`));
+      let rng: Rng = new SeededRng(hashSeed(`${p.id}:gate:${now}:${p.uidSeq}:${nextRoll(p)}`));
       if (this.forceGate) {
         const pv = preview3(p, plan, now);
 
@@ -838,9 +1062,14 @@ export class Game {
     return { forceGate: this.forceGate };
   }
   gateAttempt(uid: string, pills: string[]) {
+    this.needOpen(uid, 'gate');
     return this.act(uid, (p, now) => {
       this.needAlive(p);
-      let rng: Rng = new SeededRng(hashSeed(`${p.id}:gate:${now}:${p.uidSeq}`));
+      if (zhujiByStory(p)) throw new GameError('筑基要照主线走：先把前头的事办完，到「筑基」那一步再冲关');
+      if (yingByStory(p)) throw new GameError('结婴要照主线走：先凑齐三样，到「冲关元婴」那一步再冲关');
+      const lack = jiedanMissing(p);
+      if (lack) throw new GameError(`结丹还差：${[lack.chong ? `心法 ${lack.chong} 重` : '', lack.yin ? '金丹引 1 枚' : ''].filter(Boolean).join('、')}。办完主线上的大事、拿到引子再来`);
+      let rng: Rng = new SeededRng(hashSeed(`${p.id}:gate:${now}:${p.uidSeq}:${nextRoll(p)}`));
       if (this.forceGate) {
         const pv = preview(p, pills, now);
         const seq = { ok: [0], hurt: [0.99999, 0.99999], dying: [0.99999, pv.failDeath + pv.failDying / 2], death: [0.99999, pv.failDeath / 2] }[this.forceGate];
@@ -851,7 +1080,15 @@ export class Game {
       if (isJie3(gateOf(p.level))) throw new Error('这一劫是三道雷，要先定三道的应对');
       const isJie = gateOf(p.level) >= 3;
       const visit = isJie ? gateVisit(this.w, p, now) : undefined;
+      const lv0 = p.level;
       const ev = attempt(p, pills, now, rng, visit);
+
+      if (p.zhu && lv0 === 7 && p.level === 8) {
+        const paid = payBank(p);
+        if (paid) ev.push({ kind: 'zhu_bank_pay', xiuwei: paid.xiuwei, lingshi: paid.lingshi, over: paid.over, ...(paid.rike ? { rike: paid.rike } : {}) });
+        const gf = sectSecond(p);
+        if (gf) ev.push({ kind: 'zhu_got', id: gf, n: 1, sect: true });
+      }
       if (visit) {
         for (const h of visit.helpers) {
           if (h.npc) continue;
@@ -865,16 +1102,20 @@ export class Game {
     });
   }
   equip(uid: string, id: string) {
+    this.needOpen(uid, 'gongfa');
     return this.act(uid, (p, now) => equipGongfa(p, id, now));
   }
   use(uid: string, id: string) {
+    this.needOpen(uid, 'bag');
     return this.act(uid, (p, now) => useItem(p, id, now));
   }
 
   setBenming(uid: string, id: string | null) {
+    this.needOpen(uid, 'benming');
     return this.act(uid, (p) => setBenming(p, id));
   }
   setLoadout(uid: string, items: string[]) {
+    this.needOpen(uid, 'bag');
     return this.act(uid, (p) => {
       if (!Array.isArray(items) || items.length > 60) throw new GameError('badLoadout');
       for (const id of items) {
@@ -900,28 +1141,50 @@ export class Game {
   }
 
   inheritEnter(uid: string, id: string, answer?: number) {
+    this.needOpen(uid, 'mijing');
     return this.act(uid, (p, now) => enterInherit(this.w, p, String(id), typeof answer === 'number' ? answer : undefined, now));
   }
 
   autoLoadout(uid: string) {
+    this.needOpen(uid, 'bag');
     return this.setLoadout(uid, autoLoadout(this.player(uid)));
   }
 
   mijingEnter(uid: string, region: string | undefined, stance: string, target?: string, depth?: number, push?: string) {
+    this.needOpen(uid, 'mijing');
     return this.act(uid, (p, now, out) => {
       this.needAlive(p);
+      const sideDoor = sideMijingDoor(p, now);
       const t = target ? this.byPub(String(target)) : undefined;
       const d = depth === 0 || depth === 1 || depth === 2 ? depth : undefined;
       enterRegion(this.w, p, region ? String(region) : undefined, (stance === 'kill' ? 'kill' : 'spare') as Stance, now, out, t?.id, d, push === 'bold' ? 'bold' : 'safe');
+
+      const zs = p.zhu ? zhuStep(p) : null;
+      const sty = p.stay ? this.w.stays.get(p.stay) : undefined;
+      if (zs && sty && goalOf(p, zs)?.kind === 'event' && (goalOf(p, zs) as { event?: string }).event === 'mijing_result' && !zhuWait(p)) {
+        sty.zhuPlace = stepName(p, zs.id);
+
+        const raw = ZHU_SKEL[p.sect ?? '']?.find((x) => x.id === zs.id) as { place?: string; boss?: string; goal?: { place?: string; boss?: string } } | undefined;
+        const pl = raw?.place ?? raw?.goal?.place;
+        const bs = raw?.boss ?? raw?.goal?.boss;
+        if (pl) sty.zhuPlace = pl;
+        if (bs) sty.zhuBoss = bs;
+      }
+
+      else if (sty && !sty.zhuPlace && sideDoor) {
+        sty.zhuPlace = sideDoor.place;
+        if (sideDoor.boss) sty.zhuBoss = sideDoor.boss;
+      }
       return [];
     });
   }
 
   teamInvite(uid: string, to: string, depth?: number, push?: string, stance?: string) {
+    this.needOpen(uid, 'mijing');
     return this.act(uid, (p, now, out) => {
       this.needAlive(p);
       const d = depth === 0 || depth === 1 || depth === 2 ? depth : undefined;
-      return teamInvite(this.w, p, this.who(String(to)).id, { depth: d, push: push === 'bold' ? 'bold' : 'safe', stance: stance === 'kill' ? 'kill' : 'spare' }, now, out);
+      return teamInvite(this.w, p, String(to).startsWith('side:') ? String(to) : this.who(String(to)).id, { depth: d, push: push === 'bold' ? 'bold' : 'safe', stance: stance === 'kill' ? 'kill' : 'spare' }, now, out);
     });
   }
 
@@ -935,14 +1198,17 @@ export class Game {
   }
 
   npcAmends(uid: string, id: string) {
+    this.needOpen(uid, 'npcs');
     return this.act(uid, (p, now) => amends(this.w, p, this.who(String(id)).id, now));
   }
 
   npcMediate(uid: string, id: string, via: string) {
+    this.needOpen(uid, 'npcs');
     return this.act(uid, (p, now) => mediate(this.w, p, this.who(String(id)).id, this.who(String(via)).id, now));
   }
 
   giftNpc(uid: string, to: string, id: string) {
+    this.needOpen(uid, 'npcs');
     return this.act(uid, (p, now) => giftNpc(this.w, p, this.who(String(to)), String(id), now));
   }
 
@@ -958,6 +1224,7 @@ export class Game {
   }
 
   zhidianTo(uid: string, to: string) {
+    this.needOpen(uid, 'npcs');
     return this.act(uid, (p, now, out) => zhidian(p, this.byPub(String(to)), now, out));
   }
 
@@ -967,25 +1234,31 @@ export class Game {
     return p;
   }
   friendAsk(uid: string, to: string) {
+    this.needOpen(uid, 'daoyou');
     return this.act(uid, (p, now, out) => friendAsk(this.w, p, this.who(String(to)).id, now, out));
   }
   friendAnswer(uid: string, from: string, accept: boolean) {
+    this.needOpen(uid, 'daoyou');
     return this.act(uid, (p, now, out) => friendAnswer(this.w, p, this.who(String(from)).id, accept === true, now, out));
   }
   friendDrop(uid: string, id: string) {
+    this.needOpen(uid, 'daoyou');
     return this.act(uid, (p) => friendDrop(this.w, p, this.who(String(id)).id));
   }
   foeMark(uid: string, id: string) {
+    this.needOpen(uid, 'daoyou');
     return this.act(uid, (p) => foeMark(this.w, p, this.who(String(id)).id));
   }
   foeUnmark(uid: string, id: string) {
+    this.needOpen(uid, 'daoyou');
     return this.act(uid, (p) => foeUnmark(this.w, p, this.who(String(id)).id));
   }
 
   bonds(uid: string) {
+    this.needOpen(uid, 'daoyou');
     const me = this.player(uid);
     const now = this.clock.now();
-    const face = (p: Player) => ({ id: p.npc ? p.id : pubId(this.w.seed, p.id), npc: !!p.npc, daohao: p.daohao, xingxiang: p.xingxiang, realmName: levelName(p.level), realm: realmOf(p.level) });
+    const face = (p: Player) => ({ sect: sectBrief(p, me, now), id: p.npc ? p.id : pubId(this.w.seed, p.id), npc: !!p.npc, daohao: p.daohao, xingxiang: p.xingxiang, realmName: levelName(p.level), realm: realmOf(p.level) });
     const get = (id: string) => this.w.players.get(id);
     const asked = (o: Player) => (o.friendAsks ?? []).some((a) => a.from === me.id);
     const trust = (o: Player) => ({ mine: trustOf(me, o.id), his: trustOf(o, me.id) });
@@ -1006,6 +1279,161 @@ export class Game {
     };
   }
 
+  tongmen(uid: string) {
+    this.needOpen(uid, 'sect');
+    const me = this.player(uid);
+    const now = this.clock.now();
+    const s = me.sect ? sectById(me.sect) : null;
+    if (!s) return { sect: null };
+    const mates = matesOf(this.w.players.values(), me);
+    const seen = (p: Player) => {
+      const d = now - (p.activeAt ?? p.lastSeenAt ?? p.createdAt);
+      return d <= 86_400_000 ? 0 : d <= ACTIVE_WINDOW_MS ? 1 : 2;
+    };
+    const left = tongmenLeft(me, now);
+    return {
+      sect: { id: s.id, name: s.name, side: s.side, law: s.id === 'xuexi' ? '同门可夺，不可杀；杀了扣去大半功劳' : '同门不得相害；闯府、夺宝、悬赏、结仇一律不许', mayHarm: s.id === 'xuexi' },
+      me: { rank: shimenRank(me), rankName: shimenRankName(me), qieLeft: left.qie, zhiLeft: left.zhi, qieMax: TONGMEN.qieDay, zhiMax: TONGMEN.zhiDay },
+      few: mates.length < TONGMEN.fewMates,
+      mates: mates.map((o) => ({
+        id: pubId(this.w.seed, o.id),
+        daohao: o.daohao,
+        xingxiang: o.xingxiang,
+        realmName: levelName(o.level),
+        realm: realmOf(o.level),
+        sect: sectBrief(o, me, now),
+        seen: seen(o),
+        friend: isFriend(me, o.id),
+        qieNo: qiecuoBlock(me, o, now),
+        zhiNo: zhidianTmBlock(me, o, now),
+        titles: [...sectTitle(o), ...titlesOf(o, now)],
+      })),
+      elders: [{ name: s.master, npc: s.npc, tag: s.guide || s.envoy ? '引路人' : '师父' }],
+
+      feud: feudList(me, now),
+    };
+  }
+  tongmenQiecuo(uid: string, to: string) {
+    this.needOpen(uid, 'sect');
+    return this.act(uid, (p, now, out) => qiecuo(p, this.byPub(String(to)), now, out));
+  }
+  tongmenZhidian(uid: string, to: string) {
+    this.needOpen(uid, 'sect');
+    return this.act(uid, (p, now, out) => zhidianTm(p, this.byPub(String(to)), now, out));
+  }
+
+  side(uid: string) {
+    return this.txn(() => {
+      this.tickInner();
+      return { side: this.viewInner(uid).side };
+    });
+  }
+  sideAccept(uid: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), sideAccept(p, now)));
+  }
+
+  sideSeen(uid: string, id: string) {
+    return this.act(uid, (p, now) => sideSeen(p, now, String(id)));
+  }
+  sidePick(uid: string, id: string, choice: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), sidePick(p, now, String(id), String(choice))));
+  }
+  sideNote(uid: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), sideNote(p, now)));
+  }
+  sideGive(uid: string) {
+    return this.act(uid, (p, now) => (this.needAlive(p), sideGive(p, now)));
+  }
+
+  sideBrew(uid: string) {
+    this.needOpen(uid, 'danfang');
+    return this.act(uid, (p, now) => (this.needAlive(p), sideBrew(p, now)));
+  }
+  sideFight(uid: string) {
+    this.needOpen(uid, 'duel');
+    return this.act(uid, (p, now) => (this.needAlive(p), sideFight(p, now)));
+  }
+
+  sideAck(uid: string, k: number) {
+    return this.act(uid, (p) => (sideAck(p, Math.floor(Number(k))), []));
+  }
+
+  sideStories(uid: string) {
+    const p = this.player(uid);
+    return { stories: sideStories(p) };
+  }
+
+  testSideBack(uid: string, n: number, set?: Record<string, unknown>) {
+    const p = this.player(uid);
+    if (set) Object.assign(sideOf(p), set);
+    const s = p.side;
+    if (s) {
+      const back = (d: string) => (d ? new Date(Date.parse(`${d}T12:00:00Z`) - Math.floor(n) * 86_400_000).toISOString().slice(0, 10) : d);
+      s.day = back(s.day);
+      s.lineDay = back(s.lineDay);
+      if (typeof s.at === 'number') s.at -= Math.floor(n) * 86_400_000;
+      if (typeof s.lineAt === 'number') s.lineAt -= Math.floor(n) * 86_400_000;
+    }
+    this.savePlayer(p);
+    return { ok: true };
+  }
+
+  quanfu(uid: string) {
+    this.needOpen(uid, 'mijing');
+    return this.txn(() => {
+      this.tickInner();
+      return { quanfu: this.viewInner(uid).quanfu };
+    });
+  }
+
+  quanfuAct(uid: string, stance: string, target?: string) {
+    this.needOpen(uid, 'mijing');
+    const tp = target ? this.byPub(String(target)) : undefined;
+    if (stance === 'duo' && !tp) throw new GameError('没有这个人', 400);
+    return this.act(uid, (p, now, out) => {
+      this.needAlive(p);
+      return quanfuAct(this.w, p, stance as QfStance | 'duo', tp?.id, now, (id, evs) => evs.forEach((e) => out(id, e)));
+    });
+  }
+
+  quanfuClaim(uid: string, id: string) {
+    this.needOpen(uid, 'mijing');
+    return this.act(uid, (p, now) => {
+      this.needAlive(p);
+      return quanfuClaim(this.w, p, String(id), now);
+    });
+  }
+
+  quanfuSwap(uid: string) {
+    this.needOpen(uid, 'mijing');
+    return this.act(uid, (p, now) => {
+      this.needAlive(p);
+      return quanfuSwap(p, now);
+    });
+  }
+
+  quanfuSeen(uid: string, id: string) {
+    const p = this.player(uid);
+    qfSeen(p, String(id), this.clock.now());
+    this.savePlayer(p);
+    return { ok: true };
+  }
+
+  testQuanfuCai(uid: string, b: { place?: string; units: number }) {
+    const p = this.player(uid);
+    const q = p.qf ?? { day: '', claimed: 0, seen: '' };
+    q.cai = { ...(q.cai ?? {}), [b.place ?? 'luoxing']: Number(b.units) || 0 };
+    p.qf = q;
+    this.savePlayer(p);
+    return { ok: true };
+  }
+
+  testQuanfuOpen() {
+    const ev = quanfuForceOpen(this.w, this.clock.now());
+    this.saveWorldAllBoards();
+    return { id: ev.id, start: ev.start, end: ev.end };
+  }
+
   private byPub(pub: string): Player | undefined {
     return [...this.w.players.values()].find((x) => pubId(this.w.seed, x.id) === pub);
   }
@@ -1018,6 +1446,7 @@ export class Game {
   }
 
   bountyPost(uid: string, target: string, amount: number) {
+    this.needOpen(uid, 'boards');
     return this.act(uid, (p, now) => {
       const t = this.byPub(String(target));
       if (!t) throw new GameError('没有这个人');
@@ -1033,17 +1462,43 @@ export class Game {
   }
 
   yuanAnswer(uid: string, yid: string, option: number) {
+    this.needOpen(uid, 'yuan');
     return this.act(uid, (p, now, out) => answerYuan(this.w, p, String(yid), Number(option), now, out));
   }
 
   qiandao(uid: string) {
+    this.needOpen(uid, 'rike');
 
     return this.act(uid, (p, now) => qiandao(p, now).map((e) => (typeof e.got === 'string' ? { ...e, gotName: item(e.got).name, gotCat: item(e.got).cat } : e)));
   }
+
+  shimenYueli(uid: string) {
+    this.needOpen(uid, 'rike');
+    return this.act(uid, (p, now) => yueliClaim(p, now));
+  }
+
+  shimenZhuyao(uid: string) {
+    this.needOpen(uid, 'rike');
+    return this.act(uid, (p, now) => zhuyaoGiftClaim(p, now));
+  }
+
+  shimenMizang(uid: string, what: string) {
+    this.needOpen(uid, 'rike');
+    return this.act(uid, (p, now) => mizangBuy(p, String(what), now));
+  }
+
+  shimenSeen(uid: string, n: number) {
+    return this.act(uid, (p) => {
+      shimenNewsAck(p, n);
+      return [];
+    });
+  }
   qiyu(uid: string, quid: string, option: number) {
+    this.needOpen(uid, 'qiyu');
     return this.act(uid, (p, now) => chooseQiyu(p, quid, option, now, new SeededRng(hashSeed(`${p.id}:qiyu:${quid}`))));
   }
   decide(uid: string, kuid: string, kill: boolean) {
+    this.needOpen(uid, 'mijing');
     return this.act(uid, (p, now) => {
       const k = p.pendingKills.find((x) => x.uid === kuid);
       if (!k) throw new GameError('nothingToDecide', 409);
@@ -1062,14 +1517,25 @@ export class Game {
   }
 
   shop(uid: string) {
-    return catalogFor(this.player(uid)).map((s) => ({ ...itemView(s.id), price: s.price }));
+    this.needOpen(uid, 'shop');
+
+    const me = this.player(uid);
+    const now = this.clock.now();
+    return catalogFor(me).map((s) => {
+      const price = priceFor(me, s.id, s.price);
+
+      const lim = shopDailyLimit(s.id);
+      return { ...itemView(s.id), price, ...(price < s.price ? { base: s.price } : {}), ...(lim !== null ? { limit: lim, left: shopLeft(me, s.id, now) } : {}) };
+    });
   }
 
   giftTo(uid: string, to: string, id: string) {
+    this.needOpen(uid, 'daoyou');
     return this.act(uid, (p, now, out) => gift(p, this.byPub(String(to)), String(id), now, out));
   }
 
   npcList(uid: string) {
+    this.needOpen(uid, 'npcs');
     const me = this.player(uid);
     const now = this.clock.now();
     const myRealm = realmOf(me.level);
@@ -1089,6 +1555,7 @@ export class Game {
   }
 
   npcDetail(uid: string, id: string) {
+    this.needOpen(uid, 'npcs');
     const me = this.player(uid);
     const now = this.clock.now();
     const def = NPC_BY_ID.get(String(id));
@@ -1131,7 +1598,8 @@ export class Game {
     };
   }
 
-  daoyou(uid: string) {
+  daoyou(uid: string, open?: string) {
+    this.needOpen(uid, 'daoyou');
     const me = this.player(uid);
     const now = this.clock.now();
     const r = raidOf(me, now);
@@ -1142,14 +1610,17 @@ export class Game {
       .map((p) => {
         const same = realmOf(p.level) === realmOf(me.level);
         const revenge = !!r.owed && r.owed.from === p.id;
-        const no = same ? raidBlock(me, p, now, revenge) : '要同一个大境界';
-        const pv = same && me.level >= RAID_MIN_LEVEL && p.level >= RAID_MIN_LEVEL ? raidPreview(me, p, now, revenge) : null;
+
+        const near = Math.abs(realmOf(p.level) - realmOf(me.level)) <= 1;
+        const no = raidBlock(me, p, now, revenge);
+        const pv = near && me.level >= RAID_MIN_LEVEL && p.level >= RAID_MIN_LEVEL ? raidPreview(me, p, now, revenge) : null;
         return {
           id: pubId(this.w.seed, p.id),
           daohao: p.daohao,
           xingxiang: p.xingxiang,
           realmName: levelName(p.level),
-          titles: titlesOf(p, now),
+          titles: [...sectTitle(p), ...titlesOf(p, now)],
+          sect: sectBrief(p, me, now),
           same,
           friend: isFriend(me, p.id),
           foe: isFoe(me, p),
@@ -1159,28 +1630,36 @@ export class Game {
           pWin: pv ? pv.pWin : null,
           qi: pv ? pv.qi : null,
           stock: pv ? pv.stock : null,
+
+          bully: pv ? pv.bully : false,
           heavyOk: isFoe(me, p) && raidOf(p, now).heavyWeek !== weekKey(now),
         };
       })
       .sort((a, b) => Number(b.revenge) - Number(a.revenge) || Number(b.same) - Number(a.same) || a.daohao.localeCompare(b.daohao, 'zh'));
+    const whoP = open ? (this.byUid.get(`mg_${open}`) ?? this.byUid.get(open)) : undefined;
+    const whoId = whoP ? pubId(this.w.seed, whoP.id) : null;
     return {
       now,
       rows,
+      ...(open ? { who: whoId && rows.some((r) => r.id === whoId) ? whoId : null } : {}),
       me: {
         canRaid: me.level >= RAID_MIN_LEVEL,
         lundaoLeft: Math.max(0, LUNDAO_GIVE_PER_DAY - (me.lundao?.day === day ? me.lundao.gave : 0)),
         raidLeft: Math.max(0, RAID_PER_DAY - r.made),
         shieldUntil: shielded(me, now) ? Math.max(r.shieldUntil, now + 60_000) : 0,
+        newbie: (me.newbieUntil ?? 0) > now ? me.newbieUntil : 0,
         owed: r.owed && owedFrom ? { id: pubId(this.w.seed, owedFrom.id), name: r.owed.name, qi: r.owed.qi, until: r.owed.until } : null,
       },
     };
   }
   lundaoWith(uid: string, to: string) {
+    this.needOpen(uid, 'daoyou');
     return this.act(uid, (p, now, out) => lundao(p, this.byPub(String(to)), now, out));
   }
   raidOn(uid: string, to: string, heavy: boolean, revenge: boolean) {
+    this.needOpen(uid, 'daoyou');
     return this.act(uid, (p, now, out) => {
-      let rng: Rng = new SeededRng(hashSeed(`${p.id}:raid:${now}:${p.uidSeq}`));
+      let rng: Rng = new SeededRng(hashSeed(`${p.id}:raid:${now}:${p.uidSeq}:${nextRoll(p)}`));
       if (this.forceRaid) {
 
         const roll = this.forceRaid === 'win' ? 0 : 0.99999;
@@ -1198,6 +1677,7 @@ export class Game {
   }
 
   playersList(uid: string) {
+    this.needOpen(uid, 'daoyou');
     const me = this.player(uid);
     const now = this.clock.now();
 
@@ -1207,14 +1687,26 @@ export class Game {
     };
     return [...this.w.players.values()]
       .filter((p) => p.id !== me.id && !p.needRebirth && !p.npc)
-      .map((p) => ({ id: pubId(this.w.seed, p.id), daohao: p.daohao, xingxiang: p.xingxiang, realmName: levelName(p.level), titles: [...titlesOf(p, now), ...(p.heirs ?? []).map((n) => `${n}传人`)], realm: realmOf(p.level), canZhidian: zhidianBlock(me, p, now) === null, seen: seen(p) }))
+      .map((p) => ({ sect: sectBrief(p, me, now), id: pubId(this.w.seed, p.id), daohao: p.daohao, xingxiang: p.xingxiang, realmName: levelName(p.level), titles: [...sectTitle(p), ...titlesOf(p, now), ...(p.heirs ?? []).map((n) => `${n}传人`)], realm: realmOf(p.level), canZhidian: zhidianBlock(me, p, now) === null, seen: seen(p) }))
       .sort((a, b) => a.seen - b.seen || a.daohao.localeCompare(b.daohao, 'zh'));
   }
   buy(uid: string, id: string, qty: number) {
-    return this.act(uid, (p) => buy(p, id, qty));
+    this.needOpen(uid, 'shop');
+    return this.act(uid, (p, now) => buy(p, id, qty, now));
   }
   sell(uid: string, id: string, qty: number) {
+    this.needOpen(uid, 'shop');
     return this.act(uid, (p) => sell(p, id, qty));
+  }
+
+  sellMany(uid: string, items: { id: string; qty: number }[]) {
+    this.needOpen(uid, 'shop');
+    if (!Array.isArray(items) || items.length < 1 || items.length > 300 || new Set(items.map((x) => x?.id)).size !== items.length) throw new GameError('badSell');
+    return this.act(uid, (p) => {
+      const trial = structuredClone(p);
+      for (const x of items) sell(trial, String(x.id), x.qty);
+      return items.flatMap((x) => sell(p, String(x.id), x.qty));
+    });
   }
 
   private buybackList(pid: string, now: number) {
@@ -1232,6 +1724,7 @@ export class Game {
     return out.map((x) => ({ ...x, item: itemView(x.id) }));
   }
   buyback(uid: string, logId: number) {
+    this.needOpen(uid, 'shop');
     return this.act(uid, (p, now) => {
       const row = this.db.prepare('SELECT player_id, at, data FROM logs WHERE id = ?').get(logId) as { player_id: string; at: number; data: string } | undefined;
       if (!row || row.player_id !== p.id) throw new GameError('notFound', 404);
@@ -1243,12 +1736,21 @@ export class Game {
     });
   }
   youliStart(uid: string, hours: number) {
-    return this.act(uid, (p, now) => (this.needAlive(p), startYouli(p, Math.floor(Number(hours)), now)));
+    this.needOpen(uid, 'youli');
+    return this.act(uid, (p, now) => {
+      this.needAlive(p);
+      const door = sideYouliDoor(p, now);
+      const ev = startYouli(p, Number(hours), now);
+      if (door && p.youli) p.youli.place = door.place;
+      return ev;
+    });
   }
   youliRecall(uid: string) {
+    this.needOpen(uid, 'youli');
     return this.act(uid, (p, now) => recallYouli(p, now));
   }
   youliAck(uid: string) {
+    this.needOpen(uid, 'youli');
     return this.act(uid, (p) => ackYouli(p));
   }
   bingjie(uid: string) {
@@ -1307,7 +1809,7 @@ export class Game {
     return o;
   }
 
-  testPatch(uid: string, patch: { level?: number; week?: { e?: number; shan?: number; jin?: number; duobao?: number }; xiuwei?: number | 'full'; shane?: number; lingshi?: number; items?: Record<string, number>; status?: 'hurt' | 'dying'; die?: boolean; killFrom?: string; maimBy?: string; trust?: Record<string, number>; tripped?: boolean; noNewbie?: boolean; qi?: number; kills?: number; slainByNpc?: string }) {
+  testPatch(uid: string, patch: { zhuYing?: string[] | 'all'; zhuSince?: number; level?: number; week?: { e?: number; shan?: number; jin?: number; duobao?: number }; xiuwei?: number | 'full'; shane?: number; lingshi?: number; items?: Record<string, number>; status?: 'hurt' | 'dying'; die?: boolean; killFrom?: string; maimBy?: string; trust?: Record<string, number>; tripped?: boolean; noNewbie?: boolean; qi?: number; kills?: number; slainByNpc?: string; zhuAt?: string; zhuPicks?: Record<string, string>; sect?: string; renshe?: string; qiyuNow?: boolean; shimenGong?: number; rikeSet?: string[]; applyShane?: number; feud?: Record<string, { n: number; at: number }>; zhuBank?: number; zhuJie?: boolean; gateFails?: number }) {
     return tx(this.db, () => {
       const p = this.player(uid);
       if (patch.tripped !== undefined) p.mjFirstDone = patch.tripped;
@@ -1321,6 +1823,37 @@ export class Game {
         Object.assign(p.week, patch.week);
       }
       if (patch.noNewbie) p.newbieUntil = 0;
+
+      if (patch.renshe !== undefined) p.renshe = patch.renshe;
+      if ((patch as { caiqiLeft?: number }).caiqiLeft !== undefined) p.caiqi = { left: (patch as { caiqiLeft: number }).caiqiLeft, at: now, n: p.caiqi?.n ?? 0, tok: p.caiqi?.tok ?? 0, tokAt: now };
+      if (patch.qiyuNow) grantQiyu(p, this.clock.now(), new SeededRng(hashSeed(`${p.id}:qiyu:test`)), []);
+      if (patch.sect) {
+        p.sect = patch.sect;
+        shimenReset(p);
+      }
+      if (patch.shimenGong !== undefined && shimenEnsure(p)) {
+        (p.shimen as NonNullable<Player['shimen']>).gong = patch.shimenGong;
+        (p.shimen as NonNullable<Player['shimen']>).got = shimenRank(p);
+      }
+      if (patch.feud) p.feud = patch.feud;
+      if (patch.applyShane) applyShane(p, patch.applyShane, [], now);
+      if (patch.rikeSet) p.rike = { day: resetDay(this.clock.now()), bonus: false, tasks: patch.rikeSet.map((id) => ({ id: id as never, done: false, prog: 0 })) };
+
+      if (patch.zhuAt === 'none') delete p.zhu;
+      else if (patch.zhuAt !== undefined) {
+        const seq = zhuSeq(p);
+        p.zhu = { at: patch.zhuAt === 'done' ? seq.length : Math.max(0, seq.findIndex((x) => x.id === patch.zhuAt)), prog: 0, picks: { ...(p.zhu?.picks ?? {}), ...(patch.zhuPicks ?? {}) }, v: ZHU_VER };
+      } else if (patch.zhuPicks && p.zhu) Object.assign(p.zhu.picks, patch.zhuPicks);
+
+      if (patch.zhuYing && p.zhu) {
+        const ids = patch.zhuYing === 'all' ? (yingStep(p)?.need ?? []) : patch.zhuYing;
+        p.zhu.ying = { ...((p.zhu.ying as Record<string, number> | undefined) ?? {}), ...Object.fromEntries(ids.map((i) => [i, 1])) };
+        for (const i of ids) if ((p.inv[i] ?? 0) < 1) addItem(p, i, 1);
+      }
+      if (patch.zhuSince !== undefined && p.zhu) p.zhu.since = patch.zhuSince;
+      if (patch.zhuJie && p.zhu) ((p.zhu.chong = 3), (p.zhu.yin = true));
+      if (patch.gateFails !== undefined) p.gateFails = patch.gateFails;
+      if (patch.zhuBank !== undefined && p.zhu) p.zhu.bank = patch.zhuBank;
       if (patch.qi !== undefined) p.dantian.qi = patch.qi;
       if (patch.kills) for (let i = 0; i < patch.kills; i++) p.kills.push({ at: now - i * 60_000, victim: `test_victim_${i}` });
       if (patch.trust) for (const [u, n] of Object.entries(patch.trust)) (p.trust ??= {})[this.player(u).id] = n;

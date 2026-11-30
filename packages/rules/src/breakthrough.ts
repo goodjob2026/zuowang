@@ -17,14 +17,20 @@ import {
   PILL_BONUS,
   GATE_SURE_BELOW,
   SUCCESS_CAP,
+  DAN_NUM,
+  DAN_TUNE,
   TUPO_FAIL_LOSS,
+  FIX6A_TUNE,
   need,
 } from './config.ts';
 import { item } from './content.ts';
+import { guanHave, guanNeed, realmFangs } from './dan.ts';
 import type { GameEvent } from './events.ts';
 import { die } from './fate.ts';
-import { type Player, activeGongfa, bank, campOf, catchupGate, gateOf, removeItem, setStatus, statusAt } from './player.ts';
+import { type Player, activeGongfa, addItem, bank, campOf, catchupGate, gateOf, realmOf, removeItem, setStatus, statusAt } from './player.ts';
 import { type Rng, chance } from './rng.ts';
+import { hasBoon } from './sectside.ts';
+import { SECT_BOON } from './config.ts';
 
 export type Band = 'safe' | 'mid' | 'low';
 export interface Preview {
@@ -47,12 +53,37 @@ export interface Preview {
   failDying: number;
   ready: boolean;
   reason: string | null;
+
+  guan: { id: string; name: string; have: number; bonus: number } | null;
+
+  surePity: boolean;
+
+  fails: number;
+  sureIn: number | null;
+
+  raw: number;
+  capped: boolean;
+  pityLeft: number;
+}
+
+export function storyGate(p: Player): boolean {
+  return !FIX6A_TUNE.off && !p.npc && !!p.zhu && gateOf(p.level) === 1;
 }
 
 export function pillFits(id: string, gate: number): boolean {
   const it = item(id);
   if (it.cat !== 'dan') return false;
   return gate < 3 ? it.effect === 'tupo' : it.effect === 'dujie';
+}
+
+export function autoPills(p: Player): string[] {
+  const g = gateOf(p.level);
+  if (g < 0 || FIX6A_TUNE.off) return [];
+  const have = Object.entries(p.inv).filter(([id, n]) => n > 0 && pillFits(id, g));
+  have.sort((a, b) => item(b[0]).tier - item(a[0]).tier || a[0].localeCompare(b[0]));
+  const out: string[] = [];
+  for (const [id, n] of have) for (let i = 0; i < n && out.length < MAX_PILLS_PER_ATTEMPT; i++) out.push(id);
+  return out;
 }
 
 export function preview(p: Player, pills: string[], now: number): Preview {
@@ -62,29 +93,38 @@ export function preview(p: Player, pills: string[], now: number): Preview {
   const list = pills.slice(0, MAX_PILLS_PER_ATTEMPT).filter((id) => pillFits(id, gate));
   const gf = activeGongfa(p);
   const gongfa = gf.focus === 'jie' ? (GONGFA_JIE_BONUS[gf.tier] as number) : 0;
-  const mo = g.kind !== 'tupo' && campOf(p) === 'mo' ? MO_JIE_PENALTY : 0;
+
+  const mo = g.kind === 'tupo' ? 0 : (p.npc ? campOf(p) === 'mo' : hasBoon(p, 'su')) ? MO_JIE_PENALTY : hasBoon(p, 'hu') ? -SECT_BOON.huJie : 0;
   const pity = Math.min(GATE_FAIL_PITY_MAX, (p.gateFails ?? 0) * GATE_FAIL_PITY);
   const waitedDays = p.gateFullSince ? Math.floor((now - p.gateFullSince) / DAY) : 0;
   const wait = Math.min(GATE_WAIT_BONUS_MAX, waitedDays * GATE_WAIT_BONUS_PER_DAY);
   const lag = catchupGate(p);
 
   const sure = gate < GATE_SURE_BELOW;
-  let acc = sure ? 1 : g.base + gongfa + pity + wait + lag - mo;
+
+  const gneed = guanNeed(p);
+  const gbonus = gneed && guanHave(p, gneed) >= 1 ? DAN_NUM.guanBonus : 0;
+  let acc = sure ? 1 : g.base + gongfa + pity + wait + lag - mo + gbonus;
   const pillB = list.map((id) => {
-    const bonus = PILL_BONUS[item(id).tier] as number;
+    const bonus = (PILL_BONUS[item(id).tier] as number) * (hasBoon(p, 'yao') ? SECT_BOON.yaoPill : 1);
     const spare = acc >= SUCCESS_CAP - 1e-9;
     if (!spare) acc += bonus;
     return { id, bonus, spare };
   });
   const raw = acc;
-  const total = sure ? 1 : Math.max(0.05, Math.min(SUCCESS_CAP, Math.round(raw * 1000) / 1000));
+  const fails = p.gateFails ?? 0;
+  const surePity = !sure && storyGate(p) && fails >= FIX6A_TUNE.gateSureAfter;
+  const total = sure || surePity ? 1 : Math.max(0.05, Math.min(SUCCESS_CAP, Math.round(raw * 1000) / 1000));
   const { band, failDeath, failDying } = failOdds(g.kind, total);
   let reason: string | null = null;
   if (p.xiuwei < need(p.level)) reason = 'notEnoughXiuwei';
   else if (statusAt(p, now) === 'dying') reason = 'dyingCannot';
   else if (p.stay) reason = 'inMijing';
   else if (p.youli && now < p.youli.end) reason = 'away';
-  return { gate, kind: g.kind, strikes: g.strikes, base: g.base, pills: pillB, gongfa, mo, pity, wait, lag, total, sure, band, failDeath, failDying, ready: reason === null, reason };
+  const gid = guanNeed(p);
+  const guan = gid ? { id: gid, name: item(gid).name, have: guanHave(p, gid), bonus: DAN_NUM.guanBonus } : null;
+  if (reason === null && guan && guan.have < 1) reason = 'needGuan';
+  return { gate, kind: g.kind, strikes: g.strikes, base: g.base, pills: pillB, gongfa, mo, pity, wait, lag, total, sure, band, failDeath, failDying, ready: reason === null, reason, guan, surePity, fails, sureIn: storyGate(p) && !sure ? Math.max(0, FIX6A_TUNE.gateSureAfter - fails) : null, raw: Math.round(raw * 1000) / 1000, capped: !sure && !surePity && raw >= SUCCESS_CAP - 1e-9, pityLeft: Math.max(0, GATE_FAIL_PITY_MAX - pity) };
 }
 
 export function attempt(p: Player, pills: string[], now: number, rng: Rng, visit?: { helpers: { name: string }[]; help: number; foe: { name: string; won: boolean } | null; penalty: number }): GameEvent[] {
@@ -95,6 +135,8 @@ export function attempt(p: Player, pills: string[], now: number, rng: Rng, visit
     if (x.spare) continue;
     if (!removeItem(p, x.id)) throw new Error(`药不够: ${x.id}`);
   }
+
+  if (pv.guan && !removeItem(p, pv.guan.id)) throw new Error(`缺关口丹: ${pv.guan.id}`);
   bank(p, now);
   const ev: GameEvent[] = [];
   const n = need(p.level);
@@ -104,7 +146,13 @@ export function attempt(p: Player, pills: string[], now: number, rng: Rng, visit
     total = Math.max(0.05, Math.min(GATE_VISIT_CAP, pv.total + visit.help - visit.penalty));
     ev.push({ kind: 'gate_visit', helpers: visit.helpers.map((h) => h.name), foe: visit.foe?.name ?? null, foeWon: visit.foe?.won ?? null, from: pv.total, to: total });
   }
-  settleGate(p, pv, chance(rng, total), total, now, rng, ev);
+  const ok = chance(rng, total);
+  settleGate(p, pv, ok, total, now, rng, ev);
+
+  if (!ok && pv.guan && !p.needRebirth && chance(rng, DAN_NUM.guanRefund)) {
+    addItem(p, pv.guan.id, 1);
+    ev.push({ kind: 'guan_back', id: pv.guan.id });
+  }
   return ev;
 }
 
@@ -139,6 +187,11 @@ export function settleGate(p: Player, pv: Pick<Preview, 'gate' | 'kind' | 'strik
       p.level += 1;
       if (p.level > p.maxLevel) p.maxLevel = p.level;
       ev.push({ kind: 'breakthrough', gate: pv.gate, rate: total, ok: true, strikes: pv.strikes, outcome: 'ok', level: p.level, ...extra });
+
+      for (const fang of DAN_TUNE.off || !p.v15d ? [] : realmFangs(p, realmOf(p.level))) {
+        addItem(p, fang, 1);
+        ev.push({ kind: 'fang_gain', id: fang });
+      }
     }
     return;
   }
@@ -158,5 +211,20 @@ export function settleGate(p: Player, pv: Pick<Preview, 'gate' | 'kind' | 'strik
     if (!reborn) b.outcome = 'revive';
   } else {
     setStatus(p, outcome, now, ev);
+
+    if (outcome === 'hurt' && pv.gate === 1 && storyGate(p)) shortHurt(p, now, ev);
+  }
+}
+
+function shortHurt(p: Player, now: number, ev: GameEvent[]): void {
+  const until = Math.min(p.statusUntil, now + FIX6A_TUNE.gateHurtMs);
+  p.statusUntil = until;
+  for (let i = ev.length - 1; i >= 0; i--) {
+    const e = ev[i] as Record<string, unknown>;
+    if (e.kind === 'status') {
+      e.until = until;
+      e.ms = until - now;
+      break;
+    }
   }
 }

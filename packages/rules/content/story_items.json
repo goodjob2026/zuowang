@@ -1,0 +1,67 @@
+[
+ {
+  "id": "fang_zhujidan",
+  "name": "筑基丹方",
+  "tier": 2,
+  "cat": "special",
+  "effect": "fang",
+  "icon": "misc_juling",
+  "source": "凡人修仙传",
+  "flavor": "一张抄在旧笺上的丹方，墨迹被手汗洇开了半行。三味主药的名字写得很小，像怕人看见。"
+ },
+ {
+  "id": "yao_zhuyao",
+  "name": "筑基主药",
+  "tier": 2,
+  "cat": "special",
+  "effect": "zhuyao",
+  "icon": "cao_lingzhi",
+  "source": "凡人修仙传",
+  "flavor": "禁地深处才长得出的几味灵草，用湿苔裹了，还带着一点土腥。丹房的老人说，少了它，炉里烧的不过是柴。"
+ },
+ {
+  "id": "yin_jindan",
+  "name": "金丹引",
+  "tier": 3,
+  "cat": "special",
+  "icon": "misc_jiuzhuan",
+  "source": "原创",
+  "flavor": "一枚只有指甲大的小丸，温温的，像揣在怀里捂过很久。结丹那一关要借它的气，才引得动丹田里那一点火。",
+  "yin": true
+ },
+ {
+  "id": "fb_jinfu_zimu_ren",
+  "name": "金蚨子母刃",
+  "tier": 1,
+  "cat": "fabao",
+  "kind": "dao",
+  "qi": "jian",
+  "icon": "fb_dao_2",
+  "source": "凡人修仙传",
+  "flavor": "一大一小两柄薄刃，母刃一动，子刃便循着气息追去。万宝楼的伙计说，旁人学它不像，只因那对金蚨虫难寻。"
+ },
+ {
+  "id": "gf_xue_jian_jue",
+  "name": "血剑诀",
+  "tier": 1,
+  "cat": "gongfa",
+  "focus": "dou",
+  "mo": true,
+  "qi": "mo",
+  "icon": "gf_mo_1",
+  "source": "一念永恒",
+  "flavor": "中峰传下的剑路，剑出必见红，收剑时刃上不留一滴。练的人手背上，慢慢会浮起一道淡红的细线。"
+ },
+ {
+  "id": "gf_xue_xi_lian_ti_jue",
+  "name": "血溪炼体诀",
+  "tier": 2,
+  "cat": "gongfa",
+  "focus": "dou",
+  "mo": true,
+  "qi": "mo",
+  "icon": "gf_mo_2",
+  "source": "一念永恒",
+  "flavor": "以自家血气淬炼筋骨的功夫，每炼一遍，骨头里便像有一条细溪流过。血溪宗的人说，这条溪，断不得。"
+ }
+]

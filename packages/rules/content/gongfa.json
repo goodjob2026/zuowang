@@ -1,12 +1,12 @@
 [
  {
   "id": "gf_chang_chun_gong",
-  "name": "长春功",
+  "name": "无名口诀",
   "tier": 0,
   "focus": "zuo",
   "mo": false,
   "source": "凡人修仙传",
-  "flavor": "纸页泛黄，是墨大夫递来的头一卷功法。韩立依样修了许多年，才看明白，这东西原是何等不起眼。",
+  "flavor": "纸页泛黄，是墨大夫递来的头一卷口诀，封皮上没有名字。照着修了许多年，才看明白，这东西原是何等不起眼。",
   "icon": "gf_zuo_1",
   "qi": "mu"
  },
@@ -4398,5 +4398,38 @@
   "flavor": "借来的运气总要还，还的时候，往往不是时候。坊市里的散修都懂，天天还是照借。",
   "icon": "gf_yun_1",
   "qi": "qing"
+ },
+ {
+  "id": "gf_chang_chun_zhengben",
+  "name": "长春功",
+  "tier": 1,
+  "focus": "zuo",
+  "mo": false,
+  "source": "凡人修仙传",
+  "flavor": "整本的册子，外皮上写的是别的名字。比起墨大夫给的那几页，章节首尾俱全，每一句后头都多出一层讲究。",
+  "icon": "gf_zuo_1",
+  "qi": "mu"
+ },
+ {
+  "id": "gf_luo_yan_bu",
+  "name": "罗烟步",
+  "tier": 0,
+  "focus": "shang",
+  "mo": false,
+  "source": "凡人修仙传",
+  "flavor": "起势很慢，要在方寸之地反复挪移，每一步都不许踏重。练熟了，身子像一缕烟，刀剑擦着衣角过去。",
+  "icon": "gf_shang_1",
+  "qi": "qing"
+ },
+ {
+  "id": "gf_zha_yan_jian_pu",
+  "name": "眨眼剑谱",
+  "tier": 0,
+  "focus": "dou",
+  "mo": false,
+  "source": "凡人修仙传",
+  "flavor": "招式不多，贵在一个快字。同名的册子满坑满谷，真东西夹在里头，翻到最后一页才见分晓。",
+  "icon": "gf_dou_1",
+  "qi": "jian"
  }
 ]

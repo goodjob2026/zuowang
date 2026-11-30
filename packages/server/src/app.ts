@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { TEXTS, XINGXIANG, isoJst } from '@zuowang/rules';
-import { Hono } from 'hono';
+import { TEXTS, XINGXIANG, isoJst, ZHU_TEXT, SECT_TEXT, SECTS } from '@zuowang/rules';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import { type Game, GameError } from './game.ts';
@@ -49,13 +49,16 @@ export function buildApp(game: Game, opts: { testClock?: VirtualClock; corsOrigi
     if (!b || typeof b !== 'object' || typeof b.orderId !== 'string' || typeof b.status !== 'string' || typeof b.sign !== 'string') throw new GameError('badRequest', 400);
     return c.json(game.payCallback({ orderId: b.orderId, status: b.status, sign: b.sign }));
   });
-  app.get('/api/texts', (c) => c.json(TEXTS));
+
+  app.get('/api/texts', (c) => c.json(opts.testClock ? { ...TEXTS, testMode: true } : TEXTS));
   app.get('/api/xingxiang', (c) => c.json(XINGXIANG));
   app.get('/api/rumors', (c) => c.json(game.rumors()));
   app.get('/api/health', (c) => c.json({ ok: true, now: game.clock.now() }));
 
   if (opts.testClock) {
     const clock = opts.testClock;
+
+    app.get('/__test/zhutext', (c) => c.json({ steps: ZHU_TEXT, sects: SECT_TEXT, names: Object.fromEntries(SECTS.map((s) => [s.id, { name: s.name, master: s.master, npc: s.npc, rival: SECTS.find((x) => x.id === s.rival)?.name ?? '' }])) }));
     app.post('/__test/clock', async (c) => {
       const b = await c.req.json<{ set?: number; advance?: number }>();
       if (b.set !== undefined) clock.set(b.set);
@@ -63,6 +66,12 @@ export function buildApp(game: Game, opts: { testClock?: VirtualClock; corsOrigi
       return c.json({ now: clock.now(), iso: isoJst(clock.now()) });
     });
     app.post('/__test/tick', (c) => c.json({ jobs: game.tick() }));
+    app.post('/__test/side/:uid', async (c) => {
+      const b = await c.req.json<{ back?: number; set?: Record<string, unknown> }>();
+      return c.json(game.testSideBack(c.req.param('uid'), Number(b.back ?? 0), b.set));
+    });
+    app.post('/__test/quanfu', (c) => c.json(game.testQuanfuOpen()));
+    app.post('/__test/quanfu_cai/:uid', async (c) => c.json(game.testQuanfuCai(c.req.param('uid'), await c.req.json())));
     app.post('/__test/player/:uid', async (c) => c.json(game.testPatch(c.req.param('uid'), await c.req.json())));
     app.post('/__test/yuan/:uid', async (c) => c.json(game.testYuan(c.req.param('uid'), await c.req.json())));
     app.post('/__test/inherit/:uid', (c) => c.json(game.testOpenInherit(c.req.param('uid'))));
@@ -72,6 +81,7 @@ export function buildApp(game: Game, opts: { testClock?: VirtualClock; corsOrigi
     });
     app.post('/__test/gate', async (c) => c.json(game.testForceGate((await c.req.json<{ outcome: string }>()).outcome)));
     app.post('/__test/raid', async (c) => c.json(game.testForceRaid((await c.req.json<{ outcome: string }>()).outcome)));
+    app.post('/__test/zhu', async (c) => c.json(game.testForceZhu((await c.req.json<{ outcome: string }>()).outcome)));
     app.post('/__test/npcen', async (c) => {
       const b = await c.req.json<{ id: string; en: string }>();
       return c.json(game.testNpcEn(b.id, b.en));
@@ -126,7 +136,13 @@ export function buildApp(game: Game, opts: { testClock?: VirtualClock; corsOrigi
   const uid = (c: Context<Env>) => c.get('uid');
   const body = async <T>(c: Context<Env>) => (await c.req.json<T>().catch(() => ({}) as T)) as T;
 
+  const gone: MiddlewareHandler = async (c, next) => (opts.testClock ? next() : c.json({ error: '问心已废：挑一个形象便可入山' }, 410));
   app.get('/api/onboard', (c) => c.json(game.onboardState(uid(c))));
+
+  app.use('/api/onboard/start', gone);
+  app.use('/api/onboard/answer', gone);
+  app.use('/api/onboard/retry', gone);
+  app.use('/api/onboard/finish', gone);
   app.post('/api/onboard/start', async (c) => c.json(game.onboardStart(uid(c), (await body<{ gender: 'm' | 'f' }>(c)).gender)));
   app.post('/api/onboard/answer', async (c) => c.json(game.onboardAnswer(uid(c), (await body<{ answers: number[] }>(c)).answers)));
   app.post('/api/onboard/retry', (c) => c.json(game.onboardRetry(uid(c))));
@@ -134,12 +150,31 @@ export function buildApp(game: Game, opts: { testClock?: VirtualClock; corsOrigi
     const b = await body<{ xingxiang: string }>(c);
     return c.json(game.onboardFinish(uid(c), b.xingxiang));
   });
+
+  app.post('/api/onboard/enter', async (c) => c.json(game.onboardEnter(uid(c), String((await body<{ xingxiang: string }>(c)).xingxiang))));
   app.get('/api/me', (c) => c.json(game.view(uid(c))));
   app.post('/api/me/seen', async (c) => {
     const b = await body<{ logId: number; rumorId: number }>(c);
     return c.json(game.markSeen(uid(c), b.logId, b.rumorId));
   });
   app.post('/api/collect', (c) => c.json(game.collect(uid(c))));
+  app.post('/api/caiqi', async (c) => c.json(game.caiqi(uid(c), Number((await body<{ n: number }>(c)).n))));
+  app.post('/api/zhu/seen', async (c) => c.json(game.zhuSeen(uid(c), String((await body<{ id: string }>(c)).id))));
+  app.post('/api/zhu/note', async (c) => c.json(game.zhuNote(uid(c), String((await body<{ key: string }>(c)).key))));
+  app.get('/api/zhu/story', (c) => c.json(game.zhuStory(uid(c))));
+  app.post('/api/zhu/ji', (c) => c.json(game.zhuJi(uid(c))));
+  app.post('/api/zhu/give', async (c) => c.json(game.zhuGive(uid(c), (await body<{ item?: string }>(c)).item)));
+  app.post('/api/zhu/ying', (c) => c.json(game.zhuYing(uid(c))));
+  app.post('/api/zhu/fight', (c) => c.json(game.zhuFight(uid(c))));
+  app.post('/api/danfang', async (c) => {
+    const b = await body<{ tier?: number; pill?: string }>(c);
+    return c.json(game.danfang(uid(c), Number(b.tier), typeof b.pill === 'string' ? b.pill : undefined));
+  });
+  app.post('/api/sect/join', async (c) => c.json(game.sectJoin(uid(c), String((await body<{ id: string }>(c)).id))));
+  app.post('/api/zhu/pick', async (c) => {
+    const b = await body<{ id: string; choice: string }>(c);
+    return c.json(game.zhuPick(uid(c), b.id, b.choice));
+  });
   app.get('/api/gate/preview', (c) => c.json(game.gatePreview(uid(c), (c.req.query('pills') ?? '').split(',').filter(Boolean))));
   app.post('/api/jie/preview', async (c) => c.json(game.jiePreview(uid(c), (await body<{ plan: any }>(c)).plan ?? null)));
   app.post('/api/jie/attempt', async (c) => c.json(game.jieAttempt(uid(c), (await body<{ plan: any }>(c)).plan)));
@@ -174,12 +209,41 @@ export function buildApp(game: Game, opts: { testClock?: VirtualClock; corsOrigi
     return c.json(game.giftNpc(uid(c), String(b.to), String(b.id)));
   });
   app.post('/api/mijing/choose', async (c) => c.json(game.mijingChoose(uid(c), Number((await body<{ option: number }>(c)).option))));
+
+  app.get('/api/side', (c) => c.json(game.side(uid(c))));
+  app.get('/api/side/story', (c) => c.json(game.sideStories(uid(c))));
+  app.post('/api/side/accept', (c) => c.json(game.sideAccept(uid(c))));
+  app.post('/api/side/seen', async (c) => c.json(game.sideSeen(uid(c), String((await body<{ id: string }>(c)).id))));
+  app.post('/api/side/pick', async (c) => {
+    const b = await body<{ id: string; choice: string }>(c);
+    return c.json(game.sidePick(uid(c), String(b.id), String(b.choice)));
+  });
+  app.post('/api/side/note', (c) => c.json(game.sideNote(uid(c))));
+  app.post('/api/side/give', (c) => c.json(game.sideGive(uid(c))));
+  app.post('/api/side/brew', (c) => c.json(game.sideBrew(uid(c))));
+  app.post('/api/side/fight', (c) => c.json(game.sideFight(uid(c))));
+  app.post('/api/side/ack', async (c) => c.json(game.sideAck(uid(c), Number((await body<{ k: number }>(c)).k))));
+
+  app.get('/api/quanfu', (c) => c.json(game.quanfu(uid(c))));
+  app.post('/api/quanfu/act', async (c) => {
+    const b = await body<{ stance: string; target?: string }>(c);
+    return c.json(game.quanfuAct(uid(c), String(b.stance), typeof b.target === 'string' ? b.target : undefined));
+  });
+  app.post('/api/quanfu/claim', async (c) => c.json(game.quanfuClaim(uid(c), String((await body<{ id: string }>(c)).id))));
+  app.post('/api/quanfu/swap', (c) => c.json(game.quanfuSwap(uid(c))));
+  app.post('/api/quanfu/seen', async (c) => c.json(game.quanfuSeen(uid(c), String((await body<{ id: string }>(c)).id))));
+  app.get('/api/tongmen', (c) => c.json(game.tongmen(uid(c))));
+  app.post('/api/tongmen/qiecuo', async (c) => c.json(game.tongmenQiecuo(uid(c), String((await body<{ to: string }>(c)).to))));
+  app.post('/api/tongmen/zhidian', async (c) => c.json(game.tongmenZhidian(uid(c), String((await body<{ to: string }>(c)).to))));
   app.post('/api/zhidian', async (c) => c.json(game.zhidianTo(uid(c), String((await body<{ to: string }>(c)).to))));
   app.post('/api/mijing/leave', (c) => c.json(game.mijingLeave(uid(c))));
   app.get('/api/shop', (c) => c.json(game.shop(uid(c))));
   app.get('/api/players', (c) => c.json(game.playersList(uid(c))));
 
-  app.get('/api/daoyou', (c) => c.json(game.daoyou(uid(c))));
+  app.get('/api/daoyou', (c) => {
+    const open = c.req.query('open');
+    return c.json(game.daoyou(uid(c), open && /^[A-Za-z0-9_.:-]{1,128}$/.test(open) ? open : undefined));
+  });
   app.post('/api/lundao', async (c) => c.json(game.lundaoWith(uid(c), String((await body<{ to: string }>(c)).to))));
   app.post('/api/raid', async (c) => {
     const b = await body<{ to: string; heavy?: boolean; revenge?: boolean }>(c);
@@ -211,6 +275,11 @@ export function buildApp(game: Game, opts: { testClock?: VirtualClock; corsOrigi
     return c.json(game.yuanAnswer(uid(c), b.id, b.option));
   });
   app.post('/api/qiandao', (c) => c.json(game.qiandao(uid(c))));
+  app.post('/api/shimen/yueli', (c) => c.json(game.shimenYueli(uid(c))));
+  app.post('/api/shimen/zhuyao', (c) => c.json(game.shimenZhuyao(uid(c))));
+
+  app.post('/api/shimen/mizang', async (c) => c.json(game.shimenMizang(uid(c), String(((await c.req.json().catch(() => ({}))) as { what?: string }).what ?? ''))));
+  app.post('/api/shimen/seen', async (c) => c.json(game.shimenSeen(uid(c), Number((await body<{ n: number }>(c)).n))));
   app.post('/api/qiyu/choose', async (c) => {
     const b = await body<{ uid: string; option: number }>(c);
     return c.json(game.qiyu(uid(c), b.uid, b.option));
@@ -226,6 +295,10 @@ export function buildApp(game: Game, opts: { testClock?: VirtualClock; corsOrigi
   app.post('/api/shop/sell', async (c) => {
     const b = await body<{ id: string; qty: number }>(c);
     return c.json(game.sell(uid(c), b.id, b.qty));
+  });
+  app.post('/api/shop/sell-many', async (c) => {
+    const b = await body<{ items: { id: string; qty: number }[] }>(c);
+    return c.json(game.sellMany(uid(c), b.items));
   });
   app.post('/api/shop/buyback', async (c) => {
     const b = await body<{ logId: number }>(c);

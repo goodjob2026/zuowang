@@ -13,11 +13,17 @@ import inheritRaw from '../content/inherit.json' with { type: 'json' };
 import mijing5Raw from '../content/mijing5.json' with { type: 'json' };
 import stages5Raw from '../content/stages5.json' with { type: 'json' };
 import rensheRaw from '../content/renshe.json' with { type: 'json' };
+import zhuxianRaw from '../content/zhuxian.json' with { type: 'json' };
+import shimenRaw from '../content/shimen.json' with { type: 'json' };
+import quanfuRaw from '../content/quanfu.json' with { type: 'json' };
+import sideRaw from '../content/side.json' with { type: 'json' };
+import storyItemsRaw from '../content/story_items.json' with { type: 'json' };
+import dan5Raw from '../content/dan5.json' with { type: 'json' };
 import { BRACELET_SLOTS, FABAO_ROLE, type FabaoRole } from './config.ts';
 
 export type Focus = 'zuo' | 'dou' | 'jie' | 'shang' | 'yun';
 export type YaoType = 'dan' | 'cao' | 'fu';
-export type YaoEffect = 'tupo' | 'dujie' | 'heal' | 'zuo' | 'dou' | 'yun' | 'hu' | 'dun';
+export type YaoEffect = 'tupo' | 'dujie' | 'heal' | 'zuo' | 'dou' | 'yun' | 'hu' | 'dun' | 'guan' | 'fang' | 'zhuyao';
 export type ItemCat = 'gongfa' | 'fabao' | 'dan' | 'cao' | 'fu' | 'special' | 'bracelet';
 
 export type QiStyle = 'qing' | 'mu' | 'huo' | 'bing' | 'jian' | 'lei' | 'tu' | 'mo' | 'fo';
@@ -37,6 +43,9 @@ export interface Item {
   kind?: string;
   effect?: YaoEffect | 'revive' | 'fullheal';
   slots?: number;
+
+  ying?: boolean;
+  short?: string;
 }
 
 export interface QiyuEffects {
@@ -115,14 +124,14 @@ export const YAO: Item[] = (yaoRaw as (RawCommon & { type: YaoType; effect: YaoE
   cat: x.type,
 }));
 
-export const BRACELET_NAMES = ['粗铁手镯', '青藤手镯', '碧玉手镯', '沧海手镯', '紫霄手镯', '乾坤手镯'] as const;
+export const BRACELET_NAMES = ['旧皮袋', '粗布储物袋', '青丝储物袋', '云锦储物袋', '紫霄储物袋', '乾坤储物袋'] as const;
 const BRACELET_FLAVOR = [
-  '铁匠铺里随手打的粗镯子，内圈刻着半道阵纹。磨得手腕发红，东西倒是丢不了。',
-  '青藤编成，戴久了会长出一两片新叶。山里的散修人手一只，图它不怕水。',
-  '碧玉里头隐着一层水光，摇一摇，听得见里面东西轻轻碰着。',
-  '镯面刻着一道浪，据说是照着东海的潮头刻的。夜里贴着耳朵，有涛声。',
-  '紫气在镯子里绕着走，从不停下。戴它的人，走路都轻了几分。',
-  '镯子不大，里面却像另有一方天地。有人往里放了一座小院，后来就再没找着门。',
+  '铁匠铺旁的皮匠随手缝的口袋，内里衬着半道阵纹。针脚粗，磨得肩头发红，东西倒是丢不了。',
+  '粗布缝成，口子用青藤束着，戴久了会长出一两片新叶。山里的散修人手一只，图它不怕水。',
+  '青丝织就的袋子，里头隐着一层水光，摇一摇，听得见东西轻轻碰着。',
+  '云锦的袋面绣了一道浪，据说是照着东海的潮头绣的。夜里贴着耳朵，有涛声。',
+  '紫气在袋子里绕着走，从不停下。带它的人，走路都轻了几分。',
+  '袋子不大，里面却像另有一方天地。有人往里放了一座小院，后来就再没找着门。',
 ] as const;
 export const SPECIALS: Item[] = [
   {
@@ -157,7 +166,25 @@ export const SPECIALS: Item[] = [
   })),
 ];
 
-export const ALL_ITEMS: Item[] = [...GONGFA, ...FABAO, ...YAO, ...SPECIALS];
+export const STORY_YAO: Item[] = [
+  { id: 'cao_zhitongsan', name: '止痛散', tier: 0, cat: 'cao', effect: 'heal', icon: 'cao_fuling', source: '原创', flavor: '你照着旧方子，替张铁配的那一味。磨得极细，用温水化开，喝下去，疼便慢慢退了。' },
+  { id: 'fu_chanxiangsi', name: '缠香丝', tier: 0, cat: 'fu', effect: 'dou', icon: 'fu_dou_1', source: '原创', flavor: '丝线似的毒，色如浅茶，一丝气味也闻不出。解药的方子，只有下毒的人才配得出。' },
+
+  ...(storyItemsRaw as Item[]),
+];
+
+export const YIN_ITEM_IDS: ReadonlySet<string> = new Set((storyItemsRaw as { id: string; yin?: boolean }[]).filter((x) => x.yin).map((x) => x.id));
+
+export const ZHU_SKEL_ITEMS: Item[] = ((zhuxianRaw as unknown as { skel_items?: Item[] }).skel_items ?? []).map((x) => ({ ...x, source: x.source ?? '原创' }));
+
+export const YING_ITEM_IDS: ReadonlySet<string> = new Set(ZHU_SKEL_ITEMS.filter((x) => x.ying).map((x) => x.id));
+export const STORY_YAO_IDS: ReadonlySet<string> = new Set([...STORY_YAO, ...ZHU_SKEL_ITEMS].map((x) => x.id));
+
+export const DAN5: Item[] = dan5Raw as Item[];
+export const DAN5_IDS: ReadonlySet<string> = new Set(DAN5.map((x) => x.id));
+
+export const KEEP_SELL_IDS: ReadonlySet<string> = new Set([...ZHU_SKEL_ITEMS.map((x) => x.id), ...(storyItemsRaw as { id: string }[]).map((x) => x.id), ...STORY_YAO.map((x) => x.id), ...DAN5.map((x) => x.id)]);
+export const ALL_ITEMS: Item[] = [...GONGFA, ...FABAO, ...YAO, ...STORY_YAO, ...ZHU_SKEL_ITEMS, ...DAN5, ...SPECIALS];
 export const ITEMS = new Map<string, Item>(ALL_ITEMS.map((x) => [x.id, x]));
 if (ITEMS.size !== ALL_ITEMS.length) {
   const seen = new Set<string>();
@@ -274,9 +301,11 @@ export const BOON_STAGES: StageDef[] = STAGES5.filter((s) => s.kind === 'boon');
 export const NPC_STAGES: StageDef[] = STAGES5.filter((s) => s.id.startsWith('c_'));
 
 export const NPC_EVENTS: StageDef[] = npcStagesRaw as StageDef[];
-export const STAGE_BY_ID = new Map<string, StageDef>([...MI_REALMS.flatMap((r) => r.stages), ...STAGES5, ...NPC_EVENTS].map((s) => [s.id, s]));
+
+export const STORY_REALMS: MiRealm[] = ((zhuxianRaw as unknown as { new_realms?: MiRealm[] }).new_realms ?? []) as MiRealm[];
+export const STAGE_BY_ID = new Map<string, StageDef>([...MI_REALMS.flatMap((r) => r.stages), ...STORY_REALMS.flatMap((r) => r.stages), ...STAGES5, ...NPC_EVENTS].map((s) => [s.id, s]));
 export function miRealm(id: string): MiRealm | undefined {
-  return MI_REALMS.find((r) => r.id === id);
+  return MI_REALMS.find((r) => r.id === id) ?? STORY_REALMS.find((r) => r.id === id);
 }
 export const LOOT_THEME_NAME: Record<LootTheme, string> = { gongfa: '功法', fabao: '法宝', dan: '丹药', cao: '灵草', fu: '符箓', lingshi: '灵石' };
 export const CAMP3_NAME: Record<Camp3, string> = { zheng: '正道', mo: '魔道', san: '散修' };
@@ -299,8 +328,10 @@ export function rensheOf(id: string): Renshe | undefined {
   return RENSHE.find((r) => r.id === id);
 }
 
+export const STORY_ONLY_GONGFA: ReadonlySet<string> = new Set(['gf_chang_chun_zhengben']);
+
 export const STARTER_GONGFA: Item =
-  GONGFA.find((x) => x.name === '长春功' && x.focus === 'zuo') ??
+  GONGFA.find((x) => x.id === 'gf_chang_chun_gong') ??
   GONGFA.find((x) => x.tier === 0 && x.focus === 'zuo' && !x.mo) ??
   (() => {
     throw new Error('内容表里没有灰品打坐功法');
@@ -318,6 +349,7 @@ export const STARTER_MO: Item = starter('血饮功', true);
 
 const byCatTier = new Map<string, Item[]>();
 for (const x of ALL_ITEMS) {
+  if (STORY_YAO_IDS.has(x.id) || DAN5_IDS.has(x.id)) continue;
   const k = `${x.cat}:${x.tier}`;
   const arr = byCatTier.get(k) ?? [];
   arr.push(x);
@@ -358,3 +390,122 @@ export const XINGXIANG: Xingxiang[] = Object.entries(XX_TITLES).flatMap(([k, tit
   const [g, xx] = k.split('_') as [Gender, Xinxing];
   return titles.map((title, i) => ({ id: `${g}_${xx}_${i + 1}`, gender: g, xinxing: xx, title }));
 });
+
+export interface ZhuPage {
+  img: string;
+  lines: string[];
+}
+
+export interface ZhuText {
+  name: string;
+  todo: string;
+  tip: string;
+
+  by?: string;
+  intro?: ZhuPage[];
+
+  picks?: Record<string, { label: string; after: string[]; mark?: string }>;
+  paths?: Record<string, { label: string; intro: ZhuPage[]; win: string[]; lose: string[]; got: string[] }>;
+  done?: string[];
+  [k: string]: unknown;
+}
+export interface SectText {
+  pitch: string;
+  place: string;
+  feature: string;
+  join: string[];
+  kanxiang: string;
+  expel: string[];
+}
+
+export const ZHU_SKEL = ((zhuxianRaw as unknown as { skel?: Record<string, SkelStepRaw[]> }).skel ?? {}) as Record<string, SkelStepRaw[]>;
+
+export const ZHUJI_COMMON = ((zhuxianRaw as unknown as { zhuji_common?: Partial<ZhuText> }).zhuji_common ?? {}) as Partial<ZhuText>;
+export interface SkelReward {
+  lingshi?: number;
+  xiuweiHours?: number;
+  item?: string;
+  itemN?: number;
+  dan?: number;
+  chong?: number;
+
+  cost?: { lingshi?: number };
+  got?: Record<string, string>;
+  lose?: { from?: string[]; item?: string; chenghao?: string };
+}
+
+export interface SkelStepRaw {
+  id: string;
+  seg: string;
+  level: number;
+  at?: number;
+  open?: string[];
+  goal: { kind: string; [k: string]: unknown };
+  picks?: Record<string, SkelReward & { shane?: number; hurt?: boolean; flag?: Record<string, number>; if?: Record<string, string[]> }>;
+  if?: Record<string, string[]>;
+  give?: Record<string, number>;
+  reward?: SkelReward;
+  rewardBy?: { by: string; [choice: string]: unknown } | { by: string; [choice: string]: unknown }[];
+  flag?: Record<string, number>;
+  danOut?: string;
+}
+
+export const RENSHE_MO = ((zhuxianRaw as unknown as { renshe_mo?: Record<string, { name: string; motto: string; desc: string; dao: string }> }).renshe_mo ?? {}) as Record<string, { name: string; motto: string; desc: string; dao: string }>;
+export const ZHU_TEXT = (zhuxianRaw as unknown as { steps: Record<string, ZhuText> }).steps;
+
+export const ZHU_IMG_FALLBACK = ((zhuxianRaw as unknown as { img_fallback?: Record<string, string> }).img_fallback ?? {}) as Record<string, string>;
+
+export const ZHU_AHEAD = ((zhuxianRaw as unknown as { ahead?: Record<string, string> }).ahead ?? {}) as Record<string, string>;
+
+export interface ChapterCard {
+  name: string;
+  goal?: string;
+
+  goals?: Record<string, string>;
+}
+export const CH1_CARD: ChapterCard = (zhuxianRaw as unknown as { chapter1?: ChapterCard }).chapter1 ?? { name: '七玄门' };
+export const SECT_CHAPTERS = ((zhuxianRaw as unknown as { chapters?: Record<string, Record<string, ChapterCard>> }).chapters ?? {}) as Record<string, Record<string, ChapterCard>>;
+
+export interface XuanCard {
+  de: string;
+  xian: string;
+  dan: string;
+  wang: string;
+  ledger: string;
+}
+export const XUAN_CARDS = ((zhuxianRaw as unknown as { xuanzong_cards?: Record<string, XuanCard> }).xuanzong_cards ?? {}) as Record<string, XuanCard>;
+export const SECT_TEXT = (zhuxianRaw as unknown as { sects: Record<string, SectText> }).sects;
+
+export const SECT_MASTERS = (zhuxianRaw as unknown as { npcs: { id: string; name: string; identity: string; bio: string; motto: string }[] }).npcs;
+
+export interface ShimenBlock {
+  ranks: string[];
+  up: string[];
+  tasks: Record<string, { say: string; done: string }>;
+}
+export const SHIMEN_TEXT = shimenRaw as unknown as { hints: Record<string, string>; default: ShimenBlock; sects: Record<string, ShimenBlock> };
+
+export interface QuanfuPlace {
+  id: string;
+  name: string;
+  boss: string;
+  kind: string;
+  open: string[];
+  win: string[];
+  helper: string[];
+
+  kill?: string[];
+  last: string;
+
+  cai: { name: string; flavor: string };
+}
+export const QUANFU_TEXT = quanfuRaw as unknown as {
+  places: QuanfuPlace[];
+  moves: Record<'chong' | 'xi' | 'xu', { name: string; hint: string }>;
+  stances: Record<'qiang' | 'you' | 'shou', { name: string; hint: string }>;
+  helpers: string[];
+  ending: { players: string; last: string; helpers: string };
+};
+
+export type SideRaw = Record<string, any>;
+export const SIDE_TEXT = sideRaw as unknown as { order: string[]; lines: SideRaw[] };

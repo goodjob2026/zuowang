@@ -19,6 +19,8 @@ import {
 } from './config.ts';
 import { type Item, fabaoRole, item } from './content.ts';
 import { type Player, activeGongfa, effectiveLoadout, gongfaYun, statusAt, titleBonusAt } from './player.ts';
+import { hasBoon } from './sectside.ts';
+import { SECT_BOON } from './config.ts';
 import { type Rng, gauss, normCdf } from './rng.ts';
 
 export interface Kit {
@@ -92,7 +94,7 @@ export function powerOf(p: Player, at: number, ids: string[] = effectiveLoadout(
     gongfa: gf,
     consum: cd,
     statusMult,
-    power: base * (1 + fab + gf + cd + titleBonusAt(p, 'e', at)) * statusMult,
+    power: base * (1 + fab + gf + cd + titleBonusAt(p, 'e', at) + (hasBoon(p, 'dou') ? SECT_BOON.dou : 0) + (hasBoon(p, 'du') ? SECT_BOON.duPower : 0)) * statusMult,
     yun: gongfaYun(p) + yunItems + fabaoYun(k, activeGongfa(p).qi),
     guard: fabaoGuard(k, activeGongfa(p).qi),
     hu: k.consum.filter((x) => x.effect === 'hu').reduce((s, x) => s + (HU_BLOCKS[x.tier] as number), 0),

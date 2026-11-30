@@ -1,3 +1,4 @@
+import { tongmenHarmBlock } from './tongmen.ts';
 import { addBlood } from './yuan.ts';
 import type { LedgerEntry } from './ledger.ts';
 import {
@@ -18,7 +19,9 @@ import {
   EARLY_BANDS,
 } from './config.ts';
 import type { GameEvent, Rumor } from './events.ts';
-import { type Player, nextUid, realmOf , lagRealms } from './player.ts';
+import { type Player, grantXiuweiHours, nextUid, realmOf , lagRealms } from './player.ts';
+import { hasBoon } from './sectside.ts';
+import { SECT_BOON } from './config.ts';
 import { weekKey } from './time.ts';
 
 export interface Bounty {
@@ -103,6 +106,13 @@ export function afterKill(w: NemesisWorld, killer: Player, victim: Player, now: 
   victim.killedCount += 1;
   pruneKills(killer, now);
   killer.kills.push({ at: now, victim: victim.id, justified });
+
+  if (hasBoon(killer, 'hun')) {
+    const sub: GameEvent[] = [];
+    const xiuwei = grantXiuweiHours(killer, SECT_BOON.hunHours, now, sub);
+    out(killer.id, { kind: 'sect_hun', xiuwei, from: victim.daohao });
+    for (const e of sub) out(killer.id, e);
+  }
   addEnemy(victim, killer.id, now, 'kill');
 
   if (killer.npc && !victim.npc && !opt.revived) for (const e of addBlood(victim, killer.npc, killer.daohao, opt.loot ?? [], now, ((now / 1000) % 97) / 97)) out(victim.id, e);
@@ -140,6 +150,8 @@ export function postBounty(w: NemesisWorld, poster: Player, targetId: string, am
   if (!t) throw new Error('没有这个人');
   pruneEnemies(poster, now);
   if (!isEnemy(poster, targetId)) throw new Error('只能悬赏自己的死敌');
+  const spare = tongmenHarmBlock(poster, t, 'bounty');
+  if (spare) throw new Error(spare);
   const a = Math.floor(amount);
   if (!(a >= BOUNTY_MIN)) throw new Error(`悬赏至少 ${BOUNTY_MIN} 灵石`);
   if (poster.lingshi < a) throw new Error('灵石不够');

@@ -1,4 +1,5 @@
-import { BASE_LOOT_TIER, HOUR, LINGSHI_REALM_SCALE, REALM_BAND, YOULI_HOURS, YOULI_ITEMS, YOULI_LINGSHI_PER_HOUR, YOULI_MEET, YOULI_MEET_GIFT, YOULI_RARE_PER_HOUR, YOULI_RECENT, YOULI_REPAY_GAP_MS, YOULI_SEEN_KEEP, YOULI_XIUWEI_FACTOR } from './config.ts';
+import { YOULI_FIRST_MS, BASE_LOOT_TIER, HOUR, LINGSHI_REALM_SCALE, REALM_BAND, YOULI_HOURS, YOULI_ITEMS, YOULI_LINGSHI_PER_HOUR, YOULI_MEET, YOULI_MEET_GIFT, YOULI_RARE_PER_HOUR, YOULI_RECENT, YOULI_REPAY_GAP_MS, YOULI_SEEN_KEEP, YOULI_XIUWEI_FACTOR, DAN_NUM, DAN_TUNE } from './config.ts';
+import { zhuyaoOf } from './dan.ts';
 import { calDay, realmOn } from './calendar.ts';
 import { type LedgerEntry, NPC_BY_ID, attitudeOf, npcEnOf } from './ledger.ts';
 import { addDays } from './time.ts';
@@ -8,6 +9,9 @@ import type { GameEvent } from './events.ts';
 import { rollItem } from './mijing.ts';
 import { type Player, addItem, bank, grantXiuweiHours, realmOf, statusAt } from './player.ts';
 import { SeededRng, hashSeed, pick } from './rng.ts';
+import { zhuStep, zhuWait } from './zhuxian.ts';
+
+export const youliFirst = (p: Player): boolean => ['c1_caiyao', 'c1_lijia'].includes(zhuStep(p)?.id ?? '') && !zhuWait(p);
 
 export function youliBlock(p: Player, hours: number, now: number): string | null {
   if (!(YOULI_HOURS as readonly number[]).includes(hours)) return '没有这个走法';
@@ -15,7 +19,7 @@ export function youliBlock(p: Player, hours: number, now: number): string | null
   if (p.youli) return '已在外游历';
   if (p.stay) return '人在秘境里';
   if (statusAt(p, now) === 'dying') return '重伤濒死，走不动';
-  const end = now + hours * HOUR;
+  const end = now + (youliFirst(p) ? YOULI_FIRST_MS : hours * HOUR);
   if (p.windows.some((w) => w.end > now && w.start < end)) return '秘境开始前赶不回来';
   return null;
 }
@@ -30,7 +34,9 @@ export function startYouli(p: Player, hours: number, now: number): GameEvent[] {
   const why = youliBlock(p, hours, now);
   if (why) throw new Error(why);
   bank(p, now);
-  p.youli = { start: now, end: now + hours * HOUR, hours };
+
+  const first = youliFirst(p);
+  p.youli = { start: now, end: now + (first ? YOULI_FIRST_MS : hours * HOUR), hours, ...(first ? { first: true } : {}) };
   p.youliBack = null;
   return [{ kind: 'youli_start', hours, end: p.youli.end }];
 }
@@ -62,16 +68,19 @@ export function settleYouli(p: Player, now: number, ev: GameEvent[], w?: MeetWor
   const story = pick(rng, fresh.length ? fresh : notLately.length ? notLately : all);
   const lingshi = Math.round(YOULI_LINGSHI_PER_HOUR * y.hours * (1 + LINGSHI_REALM_SCALE * realm) * (0.8 + 0.4 * rng.nextFloat()));
   const expect = YOULI_ITEMS[y.hours] ?? 1;
-  const n = Math.floor(expect) + (rng.nextFloat() < expect % 1 ? 1 : 0);
+  const n0 = Math.floor(expect) + (rng.nextFloat() < expect % 1 ? 1 : 0);
+  const n = y.first ? Math.max(1, n0) : n0;
   const tier = BASE_LOOT_TIER[realm] as number;
   const items: string[] = [];
 
   const gives = story.gives;
   for (let i = 0; i < n; i++) {
     const t = rng.nextFloat() < 0.7 ? 'cao' : 'fu';
-    items.push(rollItem(p.level, tier, rng, i === 0 && gives ? gives : t));
+    items.push(rollItem(p.level, tier, rng, i === 0 && y.first ? 'cao' : i === 0 && gives ? gives : t));
   }
   if (rng.nextFloat() < YOULI_RARE_PER_HOUR * y.hours) items.push(rollItem(p.level, Math.max(0, tier - 1), rng, rng.nextFloat() < 0.5 ? 'gongfa' : 'fabao'));
+
+  if (!DAN_TUNE.off && rng.nextFloat() < DAN_NUM.youliZhuyao * y.hours) items.push(zhuyaoOf(tier));
   p.lingshi += lingshi;
   for (const id of items) addItem(p, id, 1);
   const sub: GameEvent[] = [];
@@ -84,7 +93,8 @@ export function settleYouli(p: Player, now: number, ev: GameEvent[], w?: MeetWor
 
   const keep = !meet && story.keep ? { id: story.id, fresh: !(p.keeps ?? []).includes(story.id) } : undefined;
   if (keep?.fresh) p.keeps = [story.id, ...(p.keeps ?? [])];
-  p.youliBack = { story: story.id, hours: y.hours, at: y.end, lingshi: lingshi + gift, items, xiuwei, ...(keep ? { keep } : {}), ...(meet ? { meet } : {}) };
+
+  p.youliBack = { story: story.id, hours: y.hours, mins: Math.round((y.end - y.start) / 60_000), at: y.end, lingshi: lingshi + gift, items, xiuwei, ...(keep ? { keep } : {}), ...(meet ? { meet } : {}) };
   p.youli = null;
   ev.push({ kind: 'youli_back', story: story.id, title: story.title, hours: y.hours, lingshi: lingshi + gift, items, xiuwei, ...(keep ? { keep: story.keep, keepNew: keep.fresh } : {}), ...(meet ? { meet } : {}) }, ...sub);
 }

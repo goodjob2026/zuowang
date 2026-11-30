@@ -1,5 +1,6 @@
-import { BASE_LOOT_TIER, LOOT_CATEGORY, LOOT_FU, LOOT_PILL, ORANGE_KEEP, PATH_MATCH_CHANCE, SPECIAL_LOOT, THEME_CAT_MULT } from './config.ts';
-import { type Item, itemsOf } from './content.ts';
+import { BASE_LOOT_TIER, DAN_TUNE, LOOT_CATEGORY, lootCategoryV15, LOOT_FU, LOOT_PILL, lootPillV15, ORANGE_KEEP, PATH_MATCH_CHANCE, SPECIAL_LOOT, THEME_CAT_MULT } from './config.ts';
+import { BREW_IDS, fangOf, zhuyaoOf } from './dan.ts';
+import { type Item, item, itemsOf } from './content.ts';
 import { realmOf } from './player.ts';
 import { type Rng, chance, pick, pickWeighted } from './rng.ts';
 
@@ -28,7 +29,11 @@ function nearest(cat: Parameters<typeof itemsOf>[0], tier: number, f?: (x: Item)
 
 export function rollItem(level: number, tier: number, rng: Rng, forceCat?: 'cao' | 'fu' | 'dan' | 'fabao' | 'gongfa', qi?: string, boost?: string): string {
   const want = boost === 'dan' ? 'pill' : boost;
-  const cat = forceCat ?? pickWeighted(rng, LOOT_CATEGORY, (c) => c.w * (c.cat === want ? THEME_CAT_MULT : 1)).cat;
+
+  const table: readonly { cat: string; w: number }[] = DAN_TUNE.off ? LOOT_CATEGORY : lootCategoryV15();
+  const cat = forceCat ?? pickWeighted(rng, table, (c) => c.w * (c.cat === want ? THEME_CAT_MULT : 1)).cat;
+  if (cat === 'zhuyao') return zhuyaoOf(tier);
+  if (cat === 'fang') return fangDrop(tier, rng);
   if (cat === 'special') {
     const s = pickWeighted(rng, SPECIAL_LOOT, (x) => x.w).id;
     if (s === 'bracelet') return `bracelet_${Math.max(1, Math.min(5, tier))}`;
@@ -36,7 +41,8 @@ export function rollItem(level: number, tier: number, rng: Rng, forceCat?: 'cao'
   }
   if (cat === 'pill' || cat === 'dan') {
 
-    const e = pickWeighted(rng, LOOT_PILL, (x) => x.w).e;
+    const pillTable: readonly { e: string; w: number }[] = DAN_TUNE.off ? LOOT_PILL : lootPillV15();
+    const e = pickWeighted(rng, pillTable, (x) => x.w).e;
     const eff = e === 'gate' ? (level < 12 ? 'tupo' : 'dujie') : e;
     const pool = nearest('dan', tier, (x) => x.effect === eff);
     return pick(rng, pool.length ? pool : nearest('dan', tier)).id;
@@ -53,4 +59,10 @@ export function rollItem(level: number, tier: number, rng: Rng, forceCat?: 'cao'
   }
   const pool = nearest(cat as 'cao' | 'fu' | 'fabao' | 'gongfa', tier);
   return pick(rng, pool).id;
+}
+
+export function fangDrop(tier: number, rng: Rng): string {
+  const pool = BREW_IDS.filter((id) => fangOf(id) && id.startsWith('dan_guan_') === false && Math.abs(item(id).tier - tier) <= 1);
+  const ids = (pool.length ? pool : BREW_IDS.filter((id) => fangOf(id) && !id.startsWith('dan_guan_'))).map((id) => fangOf(id) as string);
+  return pick(rng, ids);
 }

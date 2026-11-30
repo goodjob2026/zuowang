@@ -17,8 +17,12 @@ import {
   MAX_LEVEL,
   MO_GONGFA_MULT,
   MO_RATE,
+  SECT_BOON,
+  SECT_LATE_RATE,
   SAN_RATE,
   ZUO_PACE,
+  FIX3_TUNE,
+  ZHONG_MULT,
   NEW_PLAYER_DANTIAN_FULL,
   REALMS,
   SHANE_MO,
@@ -32,8 +36,10 @@ import {
   CATCHUP_ZUO_PER_REALM,
   NEWBIE_MS,
   BOARD_BONUS,
+  LIANQI_IDLE,
 } from './config.ts';
 import { type Gender, ITEMS, type Item, STARTER_GONGFA, type Xinxing, canon, fabaoRole, findItem, item } from './content.ts';
+import { SECT_SIDE, hasBoon } from './sectside.ts';
 import type { GameEvent } from './events.ts';
 
 export type Status = 'ok' | 'hurt' | 'dying';
@@ -70,6 +76,18 @@ export interface PendingKill {
 }
 
 export interface Player {
+
+  caiqi?: { left: number; at: number; n: number; tok: number; tokAt: number;  frac?: number };
+
+  zhu?: { at: number; prog: number; picks: Record<string, string>; seen?: boolean; old?: boolean;  by?: Record<string, string>;  tail?: string[]; [k: string]: unknown };
+
+  sect?: string;
+
+  sectAt?: number;
+
+  mjDay?: { day: string; n: number };
+
+  expel?: { from: 'zheng' | 'mo'; sect: string; at: number; until: number };
   id: string;
   daohao: string;
   gender: Gender;
@@ -153,7 +171,17 @@ export interface Player {
 
   activeAt?: number;
   uidSeq: number;
+
+  rollSeq?: number;
   rike: Rike;
+
+  shimen?: Shimen;
+
+  v15d?: boolean;
+
+  shopDay?: { day: string; bought: Record<string, number> };
+
+  zuoDay?: { day: string; n: number };
 
   qiandao?: { day: string; streak: number };
   youli: Youli | null;
@@ -179,6 +207,14 @@ export interface Player {
   heirs: string[];
   lead: number;
   zhidian: { day: string; gave: number; got: number };
+
+  tm?: { day: string; qie: number; qieGot: number; qieWith: string[]; zhi: number; zhiGot: number; zhiWith: string[] };
+
+  feud?: Record<string, { n: number; at: number }>;
+
+  qf?: { day: string; claimed: number; seen: string;  cai?: Record<string, number>;  title?: { name: string; until: number } };
+
+  side?: import('./side.ts').SideState;
 }
 
 export type NpcMemKind =
@@ -191,7 +227,7 @@ export interface Enemy {
   why: 'kill' | 'maim' | 'rob' | 'fu';
   times: number;
 }
-export type RikeId = 'collect' | 'sit6' | 'mijing' | 'qiyu' | 'shop' | 'dan' | 'youli';
+export type RikeId = 'collect' | 'sit6' | 'mijing' | 'qiyu' | 'shop' | 'dan' | 'youli' | 'danfang' | 'gift' | 'tongmen' | 'caiqi';
 export interface RikeTask {
   id: RikeId;
   done: boolean;
@@ -202,14 +238,38 @@ export interface Rike {
   tasks: RikeTask[];
   bonus: boolean;
 }
+
+export interface Shimen {
+  sect: string;
+  gong: number;
+  got: number;
+  yueli: string;
+
+  zang?: string;
+
+  yn?: number;
+
+  zy?: string;
+  news: ShimenNews[];
+}
+export type ShimenNews =
+  | { k: 'done'; id: RikeId; gong: number; lingshi: number; all?: boolean;  xw?: 'on' | 'full'; at: number }
+  | { k: 'up'; rank: number; lingshi: number; xiuwei: number; item?: string; fang?: string; at: number }
+  | { k: 'fine'; gong: number; at: number;  from?: number; to?: number };
 export interface Youli {
   start: number;
   end: number;
   hours: number;
+
+  first?: boolean;
+
+  place?: string;
 }
 export interface YouliResult {
   story: string;
   hours: number;
+
+  mins?: number;
   at: number;
   lingshi: number;
   items: string[];
@@ -275,10 +335,18 @@ export function levelName(level: number): string {
 export function gateOf(level: number): number {
   return level % LAYERS_PER_REALM === LAYERS_PER_REALM - 1 ? realmOf(level) : -1;
 }
-export function campOf(p: Pick<Player, 'shane'>): Camp {
+
+export function campOf(p: Pick<Player, 'shane'> & { sect?: string; zhu?: unknown }): Camp {
+  if (p.sect) return SECT_SIDE[p.sect] ?? 'san';
+  if (p.zhu) return 'san';
   if (p.shane >= SHANE_ZHENG) return 'zheng';
   if (p.shane <= SHANE_MO) return 'mo';
   return 'san';
+}
+
+export function nextRoll(p: Player): number {
+  p.rollSeq = (p.rollSeq ?? 0) + 1;
+  return p.rollSeq;
 }
 export function nextUid(p: Player): string {
   p.uidSeq += 1;
@@ -355,6 +423,7 @@ export function newPlayer(a: {
     heirs: [],
     lead: 0,
     zhidian: { day: '', gave: 0, got: 0 },
+    v15d: true,
   };
   if (NEW_PLAYER_DANTIAN_FULL) {
 
@@ -455,8 +524,32 @@ export function catchupZuo(p: Player): number {
 export function catchupGate(p: Player): number {
   return Math.min(CATCHUP_GATE_MAX, CATCHUP_GATE_PER_REALM * lagRealms(p));
 }
+
+let zhuOverFn: (p: Player) => boolean = () => true;
+export const registerZhuOver = (f: (p: Player) => boolean): void => {
+  zhuOverFn = f;
+};
+export function zhongOn(p: Player): boolean {
+  if (FIX3_TUNE.off) return false;
+  return !!p.zhu && !p.zhu.old && !!p.sect && realmOf(p.level) === 1 && !zhuOverFn(p);
+}
+
+export function zhongExtra(p: Player): number {
+  return zhongOn(p) ? Math.max(1, ZHONG_MULT / (1 + catchupZuo(p))) : 1;
+}
+
+export function zhongGrant(p: Player, pct: number, now: number, events: GameEvent[]): number {
+  if (!zhongOn(p)) return 0;
+  const room = gateOf(p.level) >= 0 ? Math.max(0, need(p.level) - p.xiuwei) : Number.POSITIVE_INFINITY;
+  const got = Math.min(Math.floor(pct * need(p.level)), room);
+  if (got <= 0) return 0;
+  p.xiuwei += got;
+  autoLevel(p, events);
+  markGateFull(p, now);
+  return got;
+}
 export function healthyRate(p: Player, t: number): number {
-  const mult = (1 + gongfaZuo(p) + buffAt(p, t) + titleBonusAt(p, 'shan', t)) * (campOf(p) === 'mo' ? MO_RATE : campOf(p) === 'san' ? SAN_RATE : 1) * ZUO_PACE * (p.level < p.maxLevel ? CATCHUP_RATE : 1) * (1 + catchupZuo(p));
+  const mult = (1 + gongfaZuo(p) + buffAt(p, t) + titleBonusAt(p, 'shan', t)) * campRate(p, t) * ZUO_PACE * (p.level < p.maxLevel ? CATCHUP_RATE : 1) * (1 + catchupZuo(p));
   return baseRate(p.level) * mult;
 }
 
@@ -464,7 +557,8 @@ export function rateAt(p: Player, t: number): number {
   if (inWindow(p, t) || awayAt(p, t)) return 0;
   const s = statusAt(p, t);
   if (s === 'dying') return 0;
-  return healthyRate(p, t) * (s === 'hurt' ? HURT_RATE : 1);
+
+  return healthyRate(p, t) * (s === 'hurt' ? HURT_RATE : 1) * (p.zhu && !p.zhu.old && realmOf(p.level) === 0 ? LIANQI_IDLE : 1) * zhongExtra(p);
 }
 
 export function accrue(p: Player, now: number): Dantian {
@@ -511,19 +605,21 @@ export function bank(p: Player, now: number): void {
   }
 }
 
-export function autoLevel(p: Player, events: GameEvent[]): void {
+export function autoLevel(p: Player, events: GameEvent[]): number {
   while (p.level < MAX_LEVEL || gateOf(p.level) >= 0) {
     const n = need(p.level);
     if (gateOf(p.level) >= 0) {
-      if (p.xiuwei > n) p.xiuwei = n;
-      return;
+      const lost = Math.max(0, p.xiuwei - n);
+      if (lost > 0) p.xiuwei = n;
+      return lost;
     }
-    if (p.xiuwei < n) return;
+    if (p.xiuwei < n) return 0;
     p.xiuwei -= n;
     p.level += 1;
     if (p.level > p.maxLevel) p.maxLevel = p.level;
     events.push({ kind: 'levelup', level: p.level });
   }
+  return 0;
 }
 
 export function isActive(p: Player, now: number): boolean {
@@ -562,15 +658,30 @@ export function markGateFull(p: Player, now: number): void {
 }
 
 export function grantXiuweiHours(p: Player, hours: number, now: number, events: GameEvent[], healthy = true): number {
+  const lv = p.level;
+  const r = grantXiuweiEx(p, hours, now, events, healthy);
+
+  return p.level !== lv ? r.gain : r.got;
+}
+
+export function grantXiuweiEx(p: Player, hours: number, now: number, events: GameEvent[], healthy = true, noLevel = false): { gain: number; got: number; lost: number; held: number } {
   const r = healthy ? healthyRate(p, now) : rateAt(p, now);
   const gain = Math.floor(r * hours);
-  const lv = p.level;
-  const before = p.xiuwei;
   p.xiuwei += gain;
-  autoLevel(p, events);
+  let held = 0;
+  if (noLevel && gateOf(p.level) < 0 && p.xiuwei >= need(p.level)) {
+    held = p.xiuwei - (need(p.level) - 1);
+    p.xiuwei = need(p.level) - 1;
+  }
+  const lost = autoLevel(p, events);
   markGateFull(p, now);
+  return { gain, got: Math.max(0, gain - lost), lost, held };
+}
 
-  return p.level !== lv ? gain : Math.max(0, Math.min(gain, p.xiuwei - before));
+function campRate(p: Player, t: number): number {
+  if (p.npc) return campOf(p) === 'mo' ? MO_RATE : campOf(p) === 'san' ? SAN_RATE : 1;
+  if (p.expel && t >= p.expel.until) return SECT_LATE_RATE;
+  return hasBoon(p, 'su') ? SECT_BOON.su : 1;
 }
 
 export function setStatus(p: Player, kind: Exclude<Status, 'ok'>, now: number, events: GameEvent[]): void {
@@ -579,7 +690,8 @@ export function setStatus(p: Player, kind: Exclude<Status, 'ok'>, now: number, e
   if (cur === 'dying' && kind === 'hurt') return;
   const base = kind === 'hurt' ? HURT_MS : DYING_MS;
   p.status = kind;
-  p.statusUntil = now + base * shangMult(p);
+
+  p.statusUntil = now + base * shangMult(p) * (hasBoon(p, 'hu') ? SECT_BOON.huHeal : 1) * (kind === 'dying' && hasBoon(p, 'ming') ? SECT_BOON.mingDying : 1);
   events.push({ kind: 'status', status: kind, until: p.statusUntil, ms: p.statusUntil - now });
 }
 export function heal(p: Player, to: Status, now: number, events: GameEvent[]): void {

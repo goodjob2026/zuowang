@@ -24,7 +24,7 @@ export const DILIGENT_HOURS_PER_DAY = 19.7;
 
 export const EXPECTED_ZUO_MULT = [1.05, 1.1, 1.18, 1.25, 1.33, 1.4, 1.48, 1.55, 1.6] as const;
 
-export const REALM_CALIB = [1.0, 0.56, 0.78, 0.8, 0.64, 0.64, 0.55, 0.585, 0.52];
+export const REALM_CALIB = [1.0, 0.56, 1.08, 0.8, 0.64, 0.64, 0.55, 0.585, 0.52];
 
 function round2sig(x: number): number {
   if (x <= 0) return 0;
@@ -77,7 +77,7 @@ export const MO_RATE = 1.2;
 
 export const SAN_RATE = 1.1;
 
-export const ZUO_PACE = 0.95;
+export const ZUO_PACE = 1.0;
 
 export const NEWBIE_MS = 48 * HOUR;
 export const REBIRTH_PROTECT_MS = 1 * DAY;
@@ -169,10 +169,15 @@ export const CAL_CAMP_WINDOW = 4;
 export const CAL_LAYER_SHIFT = 0;
 
 export const MI_DEPTHS = [
-  { name: '浅探', stages: 2, hours: 4, boss: false },
-  { name: '深入', stages: 3, hours: 8, boss: false },
-  { name: '探到底', stages: 4, hours: 12, boss: true },
+
+  { name: '浅探', stages: 2, hours: 1, boss: false },
+  { name: '深入', stages: 3, hours: 2, boss: false },
+  { name: '探到底', stages: 4, hours: 4, boss: true },
 ] as const;
+
+export const MI_FULL_PER_DAY = 3;
+export const MI_EXTRA_LOOT = 0.3;
+export const MI_OLD_HOURS = [4, 8, 12] as const;
 
 export const FIRST_TRIP_STEP_MIN = 1.5;
 export const FIRST_TRIP_EASE = 0.25;
@@ -342,20 +347,64 @@ export const RIKE_POOL = [
   { id: 'dan', w: 1 },
   { id: 'youli', w: 2 },
 ] as const;
+
+export const RIKE_POOL_SECT = [
+  { id: 'danfang', w: 2 },
+  { id: 'gift', w: 1 },
+
+  { id: 'tongmen', w: 1 },
+] as const;
 export const RIKE_COUNT = 3;
 export const RIKE_SIT_MS = 6 * HOUR;
 export const RIKE_LINGSHI = 25;
 export const RIKE_BONUS_HOURS = 1;
 export const RIKE_SHOP_MIN = 20;
 
+export const SHIMEN_GONG = { caiqi: 8, collect: 8, sit6: 10, mijing: 12, qiyu: 10, shop: 6, dan: 8, youli: 12, danfang: 12, gift: 8, tongmen: 8 } as const;
+
+export const SHIMEN_ALL_GONG = 10;
+
+export const SHIMEN_RANKS = [
+  { need: 0, realm: 0, price: 1, yueli: 0, hours: 0, zhuyao: 0 },
+
+  { need: 36, realm: 0, price: 0.95, yueli: 40, hours: 0, zhuyao: 0 },
+
+  { need: 120, realm: 0, price: 0.9, yueli: 60, hours: 0, zhuyao: 1 },
+  { need: 360, realm: 1, price: 0.85, yueli: 90, hours: 0, zhuyao: 1 },
+  { need: 1200, realm: 2, price: 0.8, yueli: 140, hours: 1, zhuyao: 2 },
+] as const;
+
+export const MIZANG = { rank: 3, days: 7, price: [600, 600, 800, 1000, 1100, 1200, 1300, 1400, 1500] as readonly number[] };
+
+export const SHIMEN_UP = [
+  null,
+  { lingshi: 80, hours: 0, item: 'cao' },
+  { lingshi: 120, hours: 2, item: 'fu' },
+  { lingshi: 240, hours: 0, item: 'fabao' },
+  { lingshi: 500, hours: 4, item: 'fabao' },
+] as const;
+
+export const SHIMEN_TASK_RANK = { danfang: 1, gift: 1, tongmen: 2 } as const;
+
+export const SHIMEN_YUELI_DAYS = 7;
+
+export const SHIMEN_FINE_MIN = 10;
+export const SHIMEN_FINE_MULT = 2;
+
+export const SHIMEN_OLD_START = [0, 120, 360, 360, 360, 360, 360, 360, 360] as const;
+
+export const SHIMEN_TUNE = { off: false, yueli: 1, up: 1, price: 1, gong: 1 };
+
+export const SHIMEN_NO_DISCOUNT_EFFECTS = ['tupo', 'dujie'] as const;
+
 export const QIANDAO_CYCLE = 7;
 
 export const QIANDAO_LINGSHI_RATE = 0.2;
 
-export const YOULI_HOURS = [2, 4, 8] as const;
+export const YOULI_HOURS = [0.5, 2, 8] as const;
 export const YOULI_LINGSHI_PER_HOUR = 8;
 
-export const YOULI_ITEMS: Record<number, number> = { 2: 1, 4: 1.5, 8: 2.5 };
+export const YOULI_ITEMS: Record<number, number> = { 0.5: 0.25, 2: 1, 8: 2.5 };
 export const YOULI_RARE_PER_HOUR = 0.004;
 export const YOULI_RECENT = 6;
 export const YOULI_XIUWEI_FACTOR = 0.3;
@@ -439,6 +488,13 @@ export const RAID_HIT_PER_DAY = 1;
 export const RAID_STREAK_DAYS = 2;
 
 export const RAID_TAKE = 0.2;
+
+export const RAID_LS_TAKE = 0.15;
+export const RAID_LS_CAP_DAYS = 2;
+
+export const RAID_LS_MIN = 60;
+
+export const RAID_BULLY_SHANE = 2;
 export const RAID_TAKE_CAP_HOURS = 2;
 
 export const RAID_HOME_BONUS = 0.1;
@@ -553,3 +609,355 @@ export const QIYU_AFTER_DAYS = [3, 7] as const;
 export const YOULI_REPAY_GAP_MS = 7 * DAY;
 
 export const YUAN_SPROUT_EVERY_MS = 2 * HOUR;
+
+export const CAIQI_POOL_MINUTES_LATER = 45;
+
+export const CAIQI_MINUTES_LIANQI = (400 * 3) / 1500;
+
+export const CAIQI_ZHOU = 12;
+export const CAIQI_ZHOU_MULT = 3;
+
+export const CAIQI_WU_CHANCE = 0.05;
+export const CAIQI_WU_MULT = 10;
+
+export const CAIQI_AVG_MULT = (1 + (CAIQI_ZHOU_MULT - 1) / CAIQI_ZHOU) * (1 + CAIQI_WU_CHANCE * (CAIQI_WU_MULT - 1));
+
+export const CAIQI_PER_HOUR = 500;
+export const CAIQI_POOL = 1500;
+export const CAIQI_POOL_LATER = 500;
+export const CAIQI_DRY = 0;
+
+export const CAIQI_OLD = { pool: 400, poolLater: 36, minLianqi: 3, minLater: 1.5, refillHours: 8, zhongPct: 0.12 , zhongPct4: 0.2, zhongEq: 42 };
+export const CAIQI_TUNE = { legacy: false };
+
+export const CAIQI_PER_SEC = 6;
+export const CAIQI_BURST = 18;
+export const CAIQI_BATCH_MAX = 60;
+
+export const LIANQI_IDLE = 0.5;
+
+export const YOULI_FIRST_MS = 60_000;
+
+export const BIWU_REST_MS = 15 * 60_000;
+
+export const JIE_REST_MS = 2 * HOUR;
+
+export const ZHU_FIGHT_REST_MS = 15 * 60_000;
+
+export const ZHU_LIGHT_HURT_MS = HOUR;
+
+export const STORY_FOE_K = {
+  qiman: { base: 0.9, cang: 0.9, shi: 1.2, du: 0.85, luo: 0.95 },
+  yelang: { base: 0.95, dai: 0.85, jiu: 0.9, xie: 1.1, luo: 0.95, tao: 0.95, liu: 0.9, lo: 0.75, hi: 1.25 },
+  mofu: { base: 0.95, dai: 0.85 },
+} as const;
+
+export const STORY_FOE_K_OLD = {
+  qiman: { base: 0.9, cang: 0.9, shi: 1.2, du: 0.9, luo: 1 },
+  yelang: { base: 0.95, dai: 0.85, jiu: 0.9, xie: 1, luo: 1, tao: 1, liu: 1, lo: 0, hi: 99 },
+  mofu: { base: 0.95, dai: 0.85 },
+} as const;
+
+export const STORY_FOE_GEAR = 0.1;
+export const STORY_FIRST_MIN = 0.55;
+
+export const STORY_BASE_GEAR = 1;
+
+export const STORY_ODDS_RUNS = 400;
+
+export const STORY_RETRY_K = 0.8;
+
+export const ZHU_BANK_CAP = 0.5;
+
+export function bankOverLingshi(level: number, xiuwei: number): number {
+  return Math.round((Math.max(0, xiuwei) / baseRate(level)) * YOULI_LINGSHI_PER_HOUR * (1 + LINGSHI_REALM_SCALE * Math.floor(level / LAYERS_PER_REALM)));
+}
+
+export const ZHU_LAYER_SHARE = 0.3;
+export const ZHU_RUMEN_SHARE = 0.16;
+
+export const ZHU_CHONG_NEED = 3;
+
+export const ZHU_DAN_ID = 'dan_zhujidan';
+export const ZHU_YIN_ID = 'yin_jindan';
+
+export const DAN_LIAN_HERBS = 3;
+export const DAN_LIAN_RATE = 0.6;
+
+export const YE_PWIN = 0.65;
+export const YE_HELP = 0.1;
+
+export const FOE_NOBODY = 0.85;
+
+export const DANFANG_HERBS = 3;
+export const DANFANG_RATE = 0.8;
+
+export const SECT_BOON = {
+  dou: 0.06,
+  huHeal: 0.7,
+  huJie: 0.03,
+  yaoPill: 1.25,
+  yaoLian: 0.15,
+  yuanLundao: 1.5,
+  yuanMate: 0.05,
+  zhenHome: 0.15,
+  zhenShield: 1.5,
+  mingDying: 0.5,
+  mingProtect: 2,
+  sha: 1.15,
+  shaLilian: 1.25,
+  du: 1.5,
+  duPower: 0.03,
+  huo: 0.05,
+  hunHours: 2,
+  su: 1.15,
+  duo: 1.3,
+} as const;
+
+export const SECT_EXPEL = 60;
+
+export const SECT_EXPEL_GRACE_MS = 3 * DAY;
+export const SECT_LATE_RATE = 0.5;
+
+export const DAN_TUNE = { off: false };
+
+export const FIX2_TUNE = { off: false };
+
+export const FIX3_TUNE = { off: false };
+
+export const ZHONG_MULT = 2;
+
+export const FIX4_TUNE = { off: false,  step: false };
+
+export const ZHONG_POOL_PCT_V3 = 0.12;
+export const ZHONG_POOL_PCT_V4 = 0.2;
+export const ZHONG_POOL_PCT = 0.14;
+
+export const ZHONG_RIKE_PCT_V3 = 0.05;
+export const ZHONG_MIJING_PCT_V3 = 0.05;
+export const ZHONG_RIKE_PCT = 0.1;
+export const ZHONG_MIJING_PCT = 0.15;
+
+export const ZHONG_STEP_PCT = 0.4;
+export const ZHONG_STEP_PCT_BIG = 0.5;
+
+export const ZHONG_L4_FLOOR = 0.7;
+
+export const DAN_NUM = {
+
+  shopLimit: { tupo: 2, dujie: 1, zuo: 3 } as Record<string, number>,
+  tupoMarkup: 3,
+  dujieMarkup: 1.6,
+  rateDanPill: 0.8,
+  rateGuan: 0.75,
+  guanTreasureP: 0.5,
+  youliZhuyao: 0.08,
+
+  guanRefund: 1,
+
+  guanBonus: 0.05,
+
+  tripZhuyao: 0.8,
+  tripHerb: 1.5,
+  lootCao: 12,
+  lootZhuyao: 6,
+  lootPill: 26,
+  lootFang: 3,
+  pillGate: 60,
+  guanHerbs: { 2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 2, 8: 3 } as Record<number, number>,
+
+  brewTier: { 2: 0, 3: 0, 4: 1, 5: 1, 6: 2, 7: 2, 8: 3 } as Record<number, number>,
+};
+
+export const ZUO_DAY_EFF = [1, 0.6, 0.3] as const;
+
+export const GUAN_TIER: Record<number, number> = { 2: 2, 3: 2, 4: 3, 5: 3, 6: 4, 7: 4, 8: 5 };
+export const GUAN_FROM_GATE = 2;
+
+export function lootCategoryV15(): readonly { cat: string; w: number }[] {
+  return [
+    { cat: 'gongfa', w: 16 },
+    { cat: 'fabao', w: 16 },
+    { cat: 'pill', w: DAN_NUM.lootPill },
+    { cat: 'cao', w: DAN_NUM.lootCao },
+    { cat: 'zhuyao', w: DAN_NUM.lootZhuyao },
+    { cat: 'fang', w: DAN_NUM.lootFang },
+    { cat: 'fu', w: 18 },
+    { cat: 'special', w: 3 },
+  ];
+}
+
+export function lootPillV15(): readonly { e: string; w: number }[] {
+  return [
+    { e: 'gate', w: DAN_NUM.pillGate },
+    { e: 'zuo', w: 100 - DAN_NUM.pillGate },
+  ];
+}
+
+export const SHIMEN_UP_FANG: Record<number, string> = { 2: 'fang_xisuidan', 3: 'fang_jiangchendan', 4: 'fang_guan_2' };
+
+export const TONGMEN_TUNE = { off: false };
+export const TONGMEN = {
+
+  fewMates: 3,
+
+  qieDay: 3,
+  qieGotDay: 3,
+
+  qieWinHours: 0.5,
+  qieLoseHours: 0.25,
+  qieGongWin: 6,
+  qieGongLose: 3,
+
+  qieRealmGap: 1,
+
+  zhiDay: 2,
+  zhiGotDay: 2,
+  zhiHours: 1,
+  zhiGong: 8,
+  zhiRankGap: 1,
+
+  xuexiKillFineShare: 0.5,
+  xuexiKillFineMin: 120,
+
+  feudStep: 0.01,
+  feudCap: 0.03,
+  feudKeepDays: 14,
+  feudMax: 5,
+
+  rivalEdge: 0.01,
+
+  mateYieldGain: 1,
+} as const;
+
+export const QUANFU_TUNE = { off: false };
+export const QUANFU = {
+
+  hours: [11, 19] as readonly number[],
+  openHours: 2,
+
+  minRealm: 1,
+
+  acts: 6,
+  gapMin: 6,
+
+  base: 100,
+  stance: { qiang: 1.2, you: 1.0, shou: 0.8 } as Record<string, number>,
+
+  counter: { qiang: { xu: 1.5, chong: 0.7 }, you: { chong: 1.4, xi: 0.8 }, shou: { xi: 1.7 } } as Record<string, Record<string, number>>,
+
+  shouNext: 1.15,
+
+  moveMin: 15,
+
+  powLo: 0.7,
+  powHi: 1.6,
+
+  jitter: 0.1,
+
+  mateStep: 0.05,
+  mateMax: 4,
+
+  hpBase: 1200,
+  hpPer: 600,
+
+  helperShare: 0.4,
+
+  attendActs: 2,
+  topActs: 4,
+  topN: 3,
+
+  giveZhuyao: 0.2,
+  giveHerb: 0.25,
+  topZhuyao: 0.15,
+  topFangP: 0.05,
+
+  firstFangP: 0.25,
+
+  gongAttend: 5,
+  gongTop: 3,
+  gongSect: 5,
+
+  sectFloor: 3,
+
+  claimHours: 36,
+  claimDay: 2,
+  claimZhuyao: 0.05,
+  claimHerb: 0.05,
+
+  claimFu: 0.5,
+  claimGong: 4,
+
+  duoShare: 0.18,
+  duoCap: 120,
+  duoMax: 2,
+  duoGotMax: 2,
+
+  botCome: 0.6,
+  botActs: [2, 5] as readonly number[],
+  botRight: 0.7,
+
+  keepDays: 4,
+
+  caiUnit: 3,
+  caiAttend: 3,
+  caiTop: 3,
+  caiClaim: 1,
+  caiNeed: 18,
+
+  lingshiByRealm: [20, 20, 25, 30, 35, 40, 45, 50, 60] as readonly number[],
+};
+
+export const TUNE1 = { off: false, loseHurt: true, firstOdds: true, yueliZhuyao: true, mizang: true, ch1: true, quanfuCai: true, xuexiRaid: false };
+
+export const TUNE1_XUEXI_RAID = 1.1;
+
+export const TUNE1_FIRST = { base: 0.55, slope: 0.4, lo: 0.5, hi: 0.65 };
+
+export const TUNE1_REST_MS = HOUR;
+export const TUNE1_REST_YZT_MS = 2 * HOUR;
+
+export const TUNE2: { off: boolean; zhuyao: 'stuck' | 'sparse' | 'old'; stuckDays: number; herbDays: number; giftDays: number } = { off: false, zhuyao: 'stuck', stuckDays: 6, herbDays: 12, giftDays: 3 };
+
+export const SIDE_TUNE = { off: false, oneDay: false };
+export const SIDE = {
+
+  minLevel: 4,
+
+  gapDays: 1,
+
+  stepGapMs: 6 * 2 * HOUR,
+
+  foeK: 1.0,
+
+  gearTierPlus: 0,
+};
+
+export const FIX6A_TUNE = { off: false, gateSureAfter: 2, gateHurtMs: 2 * HOUR };
+
+export const FIX6B_TUNE = {
+
+  danBuy: true,
+
+  quanfuKill: true,
+  quanfuHpBase: 800,
+  quanfuHpPer: 420,
+
+  quanfuTitleMaxMs: 20 * HOUR,
+
+  boardRules: true,
+
+  boardMinDays: 3,
+
+  boardShaneMin: 50,
+
+  mainRegion: true,
+
+  npcKin: true,
+
+  sectNeutral: 5,
+};
+
+export const RIKE_FALLBACK = ['caiqi'] as const;
+
+export const TAIL_TUNE = { off: false, rikeBankCap: 0.3 };

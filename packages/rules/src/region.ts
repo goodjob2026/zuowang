@@ -10,8 +10,15 @@ import {
   SHEN_TRUST,
   BOSS_LINGSHI_SHARE,
   BOSS_REPEL_SHARE,
+  BASE_LOOT_TIER,
+  DAN_TUNE,
+  DAN_NUM,
   BOSS_SIGNATURE_CHANCE,
   CAMP_MATCH,
+  MI_EXTRA_LOOT,
+  MI_FULL_PER_DAY,
+  MI_OLD_HOURS,
+  SECT_BOON,
   DYING_POWER,
   EARLY_BANDS,
   FAIL_ITEM_KEEP,
@@ -53,20 +60,32 @@ import {
   THEME_LINGSHI_MULT,
   ZHENG_VS_MO_BONUS,
   realmPower,
+  ZHONG_MIJING_PCT,
+  ZHONG_MIJING_PCT_V3,
+  FIX4_TUNE,
 } from './config.ts';
-import { BOON_STAGES, GENERIC_STAGES, type MiRealm, NPC_EVENTS, NPC_STAGES, type OptTag, STAGE_BY_ID, type StageDef, type StageKind, findItem, item, miRealm } from './content.ts';
+import { ZHU_TEXT } from './content.ts';
+import { FIX6B_TUNE } from './config.ts';
+import { BOON_STAGES, GENERIC_STAGES, MI_REALMS, type MiRealm, NPC_EVENTS, NPC_STAGES, type OptTag, STAGE_BY_ID, type StageDef, type StageKind, findItem, item, miRealm } from './content.ts';
 import { calDay, instOf, miLayerOf, realmOn } from './calendar.ts';
 import { consumedIds, duelWinProb, powerOf } from './combat.ts';
 import type { GameEvent } from './events.ts';
 import { die } from './fate.ts';
 import { lootTier, rollItem } from './mijing.ts';
+import { fangKnown, guanFangId, guanId, zhuyaoOf } from './dan.ts';
 import { isAvenger } from './bonds.ts';
 import { type LedgerEntry, NPC_BY_ID, type NpcRepay, attitudeOf, npcRepay, npcRobOdds, record, npcEnOf } from './ledger.ts';
 import { TRUST_LOSS, addTrust, checkBond, slainTrust } from './trust.ts';
 import { type NemesisWorld, type Out, addEnemy, afterKill, isEnemy, isXiong, lethalBlock, pruneEnemies } from './nemesis.ts';
-import { type Player, activeGongfa, addItem, bank, campOf, effectiveLoadout, grantXiuweiHours, lagRealms, nextUid, realmOf, rememberNpc, removeItem, setStatus, statusAt, titleBonusAt } from './player.ts';
+import { type Player, activeGongfa, addItem, bank, campOf, effectiveLoadout, grantXiuweiHours, zhongGrant, lagRealms, nextUid, realmOf, rememberNpc, removeItem, setStatus, statusAt, titleBonusAt } from './player.ts';
 import { applyShane } from './qiyu.ts';
 import { SeededRng, hashSeed } from './rng.ts';
+import { resetDay } from './time.ts';
+import { SECT_SIDE, hasBoon } from './sectside.ts';
+import { goalOf, zhuStep, zhuWait } from './zhuxian.ts';
+import { sideMijingDoor } from './side.ts';
+import { feudEdge, feudNote, mateOf, rivalEdge, tongmenHarmBlock, tongmenSpare, xuexiKillFine } from './tongmen.ts';
+import { sectById } from './sect.ts';
 
 export type Stance = 'spare' | 'kill';
 
@@ -97,6 +116,11 @@ export interface FightRec {
   block: 'protect' | 'week' | 'pair' | null;
   revenge: boolean;
   bounty: number;
+
+  vsSect?: string;
+  vsMate?: boolean;
+
+  vsF?: boolean;
 }
 
 export interface StagePlan {
@@ -109,7 +133,8 @@ export interface StagePlan {
   opt?: number;
   auto?: boolean;
   injury?: Injury;
-  pvp?: { vs: string; vsName: string; won: boolean; outcome: Injury; holder: boolean };
+  pvp?: { vs: string; vsName: string; won: boolean; outcome: Injury; holder: boolean; vsSect?: string; vsMate?: boolean; vsF?: boolean };
+  mate?: { id: string; name: string; sect: string;  boss?: boolean };
   met?: { id: string; name: string; mood: 'friend' | 'sworn' };
   repay?: { npc: string; name: string; how: Exclude<NpcRepay, 'thanks'> | 'rob'; lingshi: number; pick: number;  item?: string;  accept?: boolean;  colder?: boolean };
   lingshi?: number;
@@ -128,6 +153,10 @@ export interface StayResult {
   reason: 'done' | 'retreat' | 'fail' | 'left' | 'kicked';
 }
 export interface Stay {
+
+  zhuPlace?: string;
+
+  zhuBoss?: string;
   id: string;
   pid: string;
   name: string;
@@ -142,6 +171,8 @@ export interface Stay {
   end: number;
 
   first?: boolean;
+
+  thin?: boolean;
   stance: Stance;
   theme: { camp: boolean; path: boolean };
   snap: StaySnap;
@@ -181,7 +212,27 @@ export function isEarly(level: number): boolean {
 }
 
 export function todayRealm(w: { seed: number }, p: Player, now: number): MiRealm {
-  return realmOn(w.seed, realmOf(p.level), calDay(now));
+  return mainDoorRegion(p, now) ?? realmOn(w.seed, realmOf(p.level), calDay(now));
+}
+
+export function mainDoorRegion(p: Player, now?: number): MiRealm | null {
+  if (!FIX6B_TUNE.mainRegion || p.npc || !p.sect) return null;
+  const side = SECT_SIDE[p.sect];
+  const pickOf = (key: string): MiRealm | null => {
+    const list = MI_REALMS.filter((r) => r.camp === side);
+    return list.length ? (list[hashSeed(key) % list.length] as MiRealm) : null;
+  };
+  if (p.zhu && !p.zhu.old) {
+    const s = zhuStep(p);
+    if (s && !zhuWait(p)) {
+      const g = goalOf(p, s);
+
+      if (g?.kind === 'event' && g.event === 'mijing_result') return g.region ? (miRealm(g.region) ?? pickOf(`main:${s.id}`)) : pickOf(`main:${s.id}`);
+    }
+  }
+
+  const door = now === undefined ? null : sideMijingDoor(p, now);
+  return door ? pickOf(`side:${door.step}`) : null;
 }
 
 export function occupants(w: RegionWorld, inst: string, now: number): Stay[] {
@@ -218,12 +269,15 @@ export function nextOdds(w: RegionWorld, st: Stay, p: Player, now: number): { pW
 
 export function mateMult(w: RegionWorld | undefined, st: Stay): number {
   if (!st.mate || st.mate.turned) return 1;
+
+  const me = w?.players.get(st.pid);
+  const yuan = me && hasBoon(me, 'yuan') ? SECT_BOON.yuanMate : 0;
   if (st.mate.mode === 'team' && w) {
     const m = w.players.get(st.mate.pid);
     const ms = m?.stay ? w.stays.get(m.stay) : undefined;
-    if (ms && ms.status === 'in' && ms.inst === st.inst) return 1 + TEAM_POWER;
+    if (ms && ms.status === 'in' && ms.inst === st.inst) return 1 + TEAM_POWER + yuan;
   }
-  return 1 + AID_POWER;
+  return 1 + AID_POWER + yuan;
 }
 
 export function stagePower(realm: number, kind: StageKind | 'boss', idx: number): number {
@@ -327,17 +381,25 @@ export function enterRegion(w: RegionWorld, p: Player, regionId: string | undefi
 
     const tp = w.players.get(target);
     if (!tp || !(isEnemy(p, target) || isXiong(tp, now))) throw new Error('只能追杀自己的死敌或凶名在外的人');
+    const spare = tongmenHarmBlock(p, tp, 'hunt');
+    if (spare) throw new Error(spare);
   }
   bank(p, now);
   if (p.protectUntil > now) p.protectUntil = now;
   pruneEnemies(p, now);
   const realm = realmOf(p.level);
   const day = calDay(now);
-  const r = realmOn(w.seed, realm, day);
+  const r = mainDoorRegion(p, now) ?? realmOn(w.seed, realm, day);
+  const main = mainDoorRegion(p, now) !== null;
   const early = isEarly(p.level);
   const d: 0 | 1 | 2 = early ? (depth === 0 || depth === 2 ? depth : 1) : 2;
   const first = early && isFirstTrip(p);
   const shape = runShape(early, d, first);
+
+  const today = resetDay(now);
+  if (p.mjDay?.day !== today) p.mjDay = { day: today, n: 0 };
+  const thin = p.mjDay.n >= MI_FULL_PER_DAY;
+  p.mjDay.n += 1;
   const carried = effectiveLoadout(p);
   const b = powerOf(p, now, carried);
   for (const c of consumedIds(carried)) removeItem(p, c);
@@ -349,9 +411,10 @@ export function enterRegion(w: RegionWorld, p: Player, regionId: string | undefi
     region: r.id,
     realm,
     layer: miLayerOf(realm),
-    inst: instOf(day, realm),
+    inst: main ? `${instOf(day, realm)}|${r.id}` : instOf(day, realm),
     grade: d,
     late: !early,
+    ...(thin ? { thin: true } : {}),
     push,
     start: now,
     end: now + shape.hours * HOUR,
@@ -505,13 +568,15 @@ function stageGain(st: Stay, p: Player, r: MiRealm, rng: SeededRng, mult: number
   const realmScale = 1 + LINGSHI_REALM_SCALE * st.realm;
   const theme = r.loot === 'lingshi' ? THEME_LINGSHI_MULT : 1;
   const items: string[] = [];
+
+  const short = st.thin ? MI_EXTRA_LOOT : 1;
   if (boss) {
-    const lingshi = Math.round(g.lingshi * BOSS_LINGSHI_SHARE * realmScale * theme * (0.85 + 0.3 * rng.nextFloat()));
+    const lingshi = Math.round(g.lingshi * BOSS_LINGSHI_SHARE * realmScale * theme * short * (0.85 + 0.3 * rng.nextFloat()));
     return { lingshi, items };
   }
   const budget = st.late ? MI_LOOT.late : MI_LOOT.early[st.grade];
-  const lingshi = Math.round(((g.lingshi * budget.lingshi) / pre) * realmScale * theme * mult * (0.85 + 0.3 * rng.nextFloat()));
-  const expect = (budget.items / pre) * mult;
+  const lingshi = Math.round(((g.lingshi * budget.lingshi) / pre) * realmScale * theme * mult * short * (0.85 + 0.3 * rng.nextFloat()));
+  const expect = (budget.items / pre) * mult * short;
   let n = Math.floor(expect);
   if (rng.nextFloat() < expect - n) n += 1;
   for (let i = 0; i < n; i++) items.push(themedItem(p.level, lootTier(p.level, st.grade, 0, rng), rng, r));
@@ -522,7 +587,16 @@ export function themedItem(level: number, tier: number, rng: SeededRng, r: MiRea
   return rollItem(level, tier, rng, undefined, r.qi, r.loot === 'lingshi' ? undefined : r.loot);
 }
 
-export function treasureItem(level: number, r: MiRealm, layer: number, rng: SeededRng): string {
+export function treasureItem(level: number, r: MiRealm, layer: number, rng: SeededRng, who?: Player): string {
+
+  if (who && !DAN_TUNE.off) {
+    const g = realmOf(level);
+    const pill = guanId(g);
+    if (pill && g <= 8 && rng.nextFloat() < DAN_NUM.guanTreasureP) {
+      if (!fangKnown(who, pill)) return guanFangId(g) as string;
+      if ((who.inv[pill] ?? 0) < 1) return pill;
+    }
+  }
   const t = lootTier(level, 2, 1, rng);
   if (rng.nextFloat() < BOSS_SIGNATURE_CHANCE) {
     const sig = (r.layers[layer]?.treasures ?? [])
@@ -589,7 +663,30 @@ export function resolveStage(w: RegionWorld, st: Stay, idx: number, out: Out): v
       const o = others[Math.floor(rng.nextFloat() * others.length)] as Stay;
       const po = w.players.get(o.pid);
       const mood = po ? meetMood(w, p, po, at) : null;
-      if (po && mood) {
+      const kin = po && !mood ? npcStoryKin(p, po) : null;
+      if (po && !mood && kin) {
+
+        markSeen();
+        const g = stageGain(st, p, r, rng, 1, false);
+        sp.outcome = 'win';
+        sp.lingshi = g.lingshi;
+        sp.items = g.items;
+        st.lingshi += g.lingshi;
+        st.loot.push(...g.items);
+        sp.met = { id: po.id, name: po.daohao, mood: 'friend' };
+        ev.push({ kind: 'npc_yield', npc: po.id, name: po.daohao, mood: 'friend', kin, ...(po.gender === 'f' ? { she: true } : {}) });
+      } else if (po && !mood && tongmenSpare(p, po)) {
+
+        markSeen();
+        const g = stageGain(st, p, r, rng, 1, false);
+        sp.outcome = 'win';
+        sp.lingshi = g.lingshi;
+        sp.items = g.items;
+        st.lingshi += g.lingshi;
+        st.loot.push(...g.items);
+        sp.mate = { id: po.id, name: po.daohao, sect: p.sect as string };
+        ev.push({ kind: 'mate_yield', who: po.daohao, sect: p.sect, sectName: sectById(p.sect as string)?.name ?? '' });
+      } else if (po && mood) {
 
         markSeen();
         const g = stageGain(st, p, r, rng, 1, false);
@@ -604,7 +701,7 @@ export function resolveStage(w: RegionWorld, st: Stay, idx: number, out: Out): v
       const before = st.fights.length;
       fight(w, st, o, at, out);
       const f = st.fights[before];
-      if (f) sp.pvp = { vs: f.vs, vsName: f.vsName, won: f.won, outcome: f.outcome, holder: false };
+      if (f) sp.pvp = { vs: f.vs, vsName: f.vsName, won: f.won, outcome: f.outcome, holder: false, ...(f.vsSect ? { vsSect: f.vsSect } : {}), ...(f.vsMate ? { vsMate: true } : {}), ...(f.vsF ? { vsF: true } : {}) };
       sp.outcome = f?.won ? 'win' : 'scrape';
       if (st.status !== 'in') return;
       if (f && !f.won && st.push === 'safe') return finishStay(w, st, at, 'retreat', out);
@@ -690,12 +787,21 @@ function resolveBoss(w: RegionWorld, st: Stay, sp: StagePlan, p: Player, r: MiRe
   const at = sp.at;
   if (st.late) {
 
-    const holder = occupants(w, st.inst, at).find((o) => o.holder && o.id !== st.id && o.pid !== st.pid && o.pid !== st.mate?.pid);
+    const holders = occupants(w, st.inst, at).filter((o) => o.holder && o.id !== st.id && o.pid !== st.pid && o.pid !== st.mate?.pid);
+
+    const holder = holders.find((o) => !tongmenSpare(p, w.players.get(o.pid) as Player));
+    if (!holder && holders.length) {
+      const hp = w.players.get(holders[0]?.pid as string) as Player;
+      sp.outcome = 'repelled';
+      sp.mate = { id: hp.id, name: hp.daohao, sect: p.sect as string, boss: true };
+      ev.push({ kind: 'mate_yield', who: hp.daohao, sect: p.sect, sectName: sectById(p.sect as string)?.name ?? '', boss: true });
+      return;
+    }
     if (holder) {
       const before = st.fights.length;
       fight(w, st, holder, at, out);
       const f = st.fights[before];
-      if (f) sp.pvp = { vs: f.vs, vsName: f.vsName, won: f.won, outcome: f.outcome, holder: true };
+      if (f) sp.pvp = { vs: f.vs, vsName: f.vsName, won: f.won, outcome: f.outcome, holder: true, ...(f.vsSect ? { vsSect: f.vsSect } : {}), ...(f.vsMate ? { vsMate: true } : {}), ...(f.vsF ? { vsF: true } : {}) };
       sp.outcome = f?.won ? 'win' : 'fail';
       if (f?.won) st.bossWon = true;
       return;
@@ -735,7 +841,7 @@ function resolveBoss(w: RegionWorld, st: Stay, sp: StagePlan, p: Player, r: MiRe
           ms.held = true;
         }
       } else {
-        took = treasureItem(p.level, r, st.layer, rng);
+        took = treasureItem(p.level, r, st.layer, rng, p);
         addItem(robber, took);
       }
       st.mate = { ...(st.mate as NonNullable<Stay['mate']>), turned: true };
@@ -753,11 +859,12 @@ function resolveBoss(w: RegionWorld, st: Stay, sp: StagePlan, p: Player, r: MiRe
       st.holder = true;
       st.held = true;
     }
-    else {
-      const t = treasureItem(p.level, r, st.layer, rng);
+    else if (!st.thin || rng.nextFloat() < MI_EXTRA_LOOT) {
+
+      const t = treasureItem(p.level, r, st.layer, rng, p);
       sp.items = [t];
       st.loot.push(t);
-    }
+    } else st.bossWon = false;
   } else if (x < pWin + (1 - pWin) * BOSS_REPEL_SHARE) {
     sp.outcome = 'repelled';
   } else {
@@ -775,6 +882,26 @@ function mateRobs(w: RegionWorld, st: Stay, p: Player, at: number): Player | nul
   if (!def) return null;
   const roll = new SeededRng(hashSeed(`${w.seed}:rob:${st.id}`)).nextFloat();
   return roll < npcRobOdds(def, attitudeOf({ ledger: w.ledger }, p.id, m.npc, at)) ? m : null;
+}
+
+const BOND_GOOD = /欠你|记着你|谢你|还你|认你|念你|感念|领你的情|记得你/;
+const BOND_BAD = /记恨|恨你|不领情|躲着你|疏了你|疑你/;
+export function npcStoryKin(a: Player, b: Player): 'tongmen' | 'bond' | null {
+  if (!FIX6B_TUNE.npcKin) return null;
+  const npc = a.npc ? a : b.npc ? b : null;
+  const me = npc === a ? b : a;
+  if (!npc || me.npc || !me.zhu || me.zhu.old) return null;
+  if (me.sect && npc.sect === me.sect) return 'tongmen';
+  for (const [stepId, choice] of Object.entries(me.zhu.picks ?? {})) {
+    const t = ZHU_TEXT[stepId] as unknown as Record<string, Record<string, { mark?: string }> | undefined> | undefined;
+    if (!t) continue;
+    for (const [k, v] of Object.entries(t)) {
+      if (k !== 'picks' && !k.startsWith('picks_')) continue;
+      const mark = v?.[choice as string]?.mark;
+      if (typeof mark === 'string' && mark.includes(npc.daohao) && BOND_GOOD.test(mark) && !BOND_BAD.test(mark)) return 'bond';
+    }
+  }
+  return null;
 }
 
 export function meetMood(w: RegionWorld, a: Player, b: Player, now: number): 'friend' | 'sworn' | null {
@@ -796,8 +923,11 @@ export function fight(w: RegionWorld, A: Stay, D: Stay, now: number, out: Out): 
   const cd = campOf(pd);
   pruneEnemies(pa, now);
   pruneEnemies(pd, now);
-  const bonusA = (ca === 'zheng' && cd === 'mo' ? ZHENG_VS_MO_BONUS : 0) + (isEnemy(pa, pd.id) ? REVENGE_BONUS : 0);
-  const bonusD = (cd === 'zheng' && ca === 'mo' ? ZHENG_VS_MO_BONUS : 0) + (isEnemy(pd, pa.id) ? REVENGE_BONUS : 0);
+
+  const camp = (x: Player, cx: string, cy: string) => (x.npc && !x.sect && cx === 'zheng' && cy === 'mo' ? ZHENG_VS_MO_BONUS : 0);
+
+  const bonusA = camp(pa, ca, cd) + (isEnemy(pa, pd.id) ? REVENGE_BONUS : 0) + (hasBoon(pa, 'huo') ? SECT_BOON.huo : 0) + feudEdge(pa, pd, now) + rivalEdge(pa, pd);
+  const bonusD = camp(pd, cd, ca) + (isEnemy(pd, pa.id) ? REVENGE_BONUS : 0) + (hasBoon(pd, 'huo') ? SECT_BOON.huo : 0) + feudEdge(pd, pa, now);
   const pA = duelWinProb({ power: powerNow(A, pa, now, w), yun: A.snap.yun }, { power: powerNow(D, pd, now, w), yun: D.snap.yun }, bonusA - bonusD);
   const aWins = rng.nextFloat() < pA;
   const W = aWins ? A : D;
@@ -818,7 +948,14 @@ export function fight(w: RegionWorld, A: Stay, D: Stay, now: number, out: Out): 
     block: res.block,
     revenge: won && res.revenge,
     bounty: won ? res.bounty : 0,
+    ...((vs === D ? pd : pa).sect && !(vs === D ? pd : pa).npc ? { vsSect: (vs === D ? pd : pa).sect as string } : {}),
+    ...(mateOf(pa, pd) ? { vsMate: true } : {}),
+    ...((vs === D ? pd : pa).gender === 'f' ? { vsF: true } : {}),
   });
+
+  const slain = res.outcome === 'death' || res.outcome === 'revive';
+  if (slain || L.holder || res.loot.length) feudNote(pw, pl, now);
+  if (slain) for (const e of xuexiKillFine(pw, pl, now)) out(pw.id, e);
   A.fights.push(rec(D, true, aWins, pA));
   D.fights.push(rec(A, false, !aWins, 1 - pA));
   W.wins += 1;
@@ -831,8 +968,8 @@ export function fight(w: RegionWorld, A: Stay, D: Stay, now: number, out: Out): 
     W.held = true;
   }
   const base = { region: A.region, name: r?.name ?? '', outcome: res.outcome, block: res.block, killer: W.stance === 'kill', holderFight: res.wasHolder, loot: res.loot };
-  out(A.pid, { kind: 'mijing_fight', ...base, vs: D.name, vsId: D.pid, won: aWins, aggressor: true });
-  out(D.pid, { kind: 'mijing_fight', ...base, vs: A.name, vsId: A.pid, won: !aWins, aggressor: false });
+  out(A.pid, { kind: 'mijing_fight', ...base, vs: D.name, vsId: D.pid, ...(pd.gender === 'f' ? { vsF: true } : {}), won: aWins, aggressor: true });
+  out(D.pid, { kind: 'mijing_fight', ...base, vs: A.name, vsId: A.pid, ...(pa.gender === 'f' ? { vsF: true } : {}), won: !aWins, aggressor: false });
 
   const me = !pa.npc && pd.npc ? pa : pa.npc && !pd.npc ? pd : null;
   if (me) {
@@ -1007,14 +1144,27 @@ export function finishStay(w: RegionWorld, st: Stay, at: number, reason: StayRes
   }
 
   const treasure = st.late ? st.holder && reason === 'done' : st.bossWon;
-  if (st.late && treasure && r) items.push(treasureItem(p.level, r, st.layer, rng));
+  if (st.late && treasure && r) items.push(treasureItem(p.level, r, st.layer, rng, p));
   if (st.holder && !treasure) dropHolder(st);
   st.holder = false;
   if (reason !== 'kicked' && r) for (let i = 0; i < st.spoils + st.extra; i++) items.push(themedItem(p.level, lootTier(p.level, st.grade, 0, rng), rng, r));
-  lingshi = Math.round(lingshi * (1 + titleBonusAt(p, 'duobao', at)));
 
-  const spent = st.first ? (MI_DEPTHS[st.grade].hours * HOUR * Math.min(1, (Math.min(at, st.end) - st.start) / Math.max(1, st.end - st.start))) : Math.min(at, st.end) - st.start;
-  const lilian = p.needRebirth ? 0 : grantXiuweiHours(p, (spent / HOUR) * LILIAN_FACTOR, at, ev);
+  if (!DAN_TUNE.off && reason === 'done' && !p.needRebirth) {
+    const k = st.thin ? MI_EXTRA_LOOT : 1;
+    const rd = new SeededRng(hashSeed(`${w.seed}:dan5:${st.id}`));
+    const tier = BASE_LOOT_TIER[realmOf(p.level)] as number;
+    if (rd.nextFloat() < DAN_NUM.tripZhuyao * k) items.push(zhuyaoOf(tier));
+    const nh = DAN_NUM.tripHerb * k;
+    const n = Math.floor(nh) + (rd.nextFloat() < nh % 1 ? 1 : 0);
+    for (let i = 0; i < n; i++) items.push(rollItem(p.level, tier, rd, 'cao'));
+  }
+  lingshi = Math.round(lingshi * (1 + titleBonusAt(p, 'duobao', at)) * (hasBoon(p, 'sha') ? SECT_BOON.sha : 1));
+
+  const frac = Math.min(1, (Math.min(at, st.end) - st.start) / Math.max(1, st.end - st.start));
+  const spent = st.late ? Math.min(at, st.end) - st.start : (MI_OLD_HOURS[st.grade] as number) * HOUR * frac;
+  let lilian = p.needRebirth ? 0 : grantXiuweiHours(p, (spent / HOUR) * LILIAN_FACTOR * (st.thin ? MI_EXTRA_LOOT : 1) * (hasBoon(p, 'sha') ? SECT_BOON.shaLilian : 1), at, ev);
+
+  if (!p.needRebirth && reason !== 'kicked') lilian += zhongGrant(p, FIX4_TUNE.step ? ZHONG_MIJING_PCT : ZHONG_MIJING_PCT_V3, at, ev);
   p.lingshi += lingshi;
   for (const it of items) {
     addItem(p, it);
@@ -1024,7 +1174,7 @@ export function finishStay(w: RegionWorld, st: Stay, at: number, reason: StayRes
   endWindow(p, st, at);
   st.end = Math.min(st.end, at);
   const bossStage = st.stages.find((s) => s.ref === 'boss' && s.done);
-  const beast: StayResult['beast'] = !bossStage || bossStage.pvp ? 'none' : bossStage.outcome === 'win' ? 'won' : 'lost';
+  const beast: StayResult['beast'] = !bossStage || bossStage.pvp || bossStage.mate ? 'none' : bossStage.outcome === 'win' ? 'won' : 'lost';
   st.result = { lingshi, lilian, items, alone: !st.fights.length, treasure, beast, kicked: reason === 'kicked', left: reason === 'left', reason };
 
   if (st.mate?.lead && reason !== 'kicked') {
@@ -1045,7 +1195,7 @@ export function finishStay(w: RegionWorld, st: Stay, at: number, reason: StayRes
     p.mjMem ??= {};
     const bossName = r.layers[st.layer]?.boss.name ?? '';
     const failed = st.stages.find((s) => s.done && (s.outcome === 'fail' || s.outcome === 'scrape'));
-    p.mjMem[r.id] = bossStage && !bossStage.pvp ? { kind: bossStage.outcome === 'win' ? 'boss_win' : 'boss_lost', name: bossName } : failed ? { kind: 'failed', name: (STAGE_BY_ID.get(failed.ref)?.title ?? '') } : { kind: 'plain', name: '' };
+    p.mjMem[r.id] = bossStage && !bossStage.pvp && !bossStage.mate ? { kind: bossStage.outcome === 'win' ? 'boss_win' : 'boss_lost', name: bossName } : failed ? { kind: 'failed', name: (STAGE_BY_ID.get(failed.ref)?.title ?? '') } : { kind: 'plain', name: '' };
   }
   out(p.id, {
     kind: 'mijing_result',
@@ -1069,6 +1219,7 @@ export function finishStay(w: RegionWorld, st: Stay, at: number, reason: StayRes
     dead: reason === 'kicked' && !!p.needRebirth,
     mate: st.mate?.name ?? null,
     left: reason === 'left',
+    ...(st.zhuPlace ? { zhuPlace: st.zhuPlace } : {}),
     stages: st.stages.filter((s) => s.done).map((s) => ({ ref: s.ref, title: s.ref === 'boss' ? (r?.layers[st.layer]?.boss.name ?? '') : (STAGE_BY_ID.get(s.ref)?.title ?? ''), boss: s.ref === 'boss', outcome: s.outcome ?? null, opt: s.opt ?? null, injury: s.pvp ? (s.pvp.won ? null : s.pvp.outcome) : (s.injury ?? null), pvp: s.pvp ? s.pvp.vsName : null })),
   });
   for (const e of ev) out(p.id, e);
@@ -1089,7 +1240,8 @@ export function retakeBlock(w: RegionWorld, p: Player, now: number): string | nu
   if (st.retook) return '这一趟已经夺过一回了';
   if (statusAt(p, now) === 'dying') return '重伤濒死，斗不动了';
   const h = occupants(w, st.inst, now).find((o) => o.holder && o.id !== st.id);
-  return h ? null : '宝物已经不在这里了';
+  if (h) return tongmenHarmBlock(p, w.players.get(h.pid), 'rob');
+  return '宝物已经不在这里了';
 }
 export function retake(w: RegionWorld, p: Player, now: number, out: Out): void {
   const why = retakeBlock(w, p, now);

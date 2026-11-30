@@ -1,3 +1,4 @@
+import { tongmenSpare } from './tongmen.ts';
 import { TRUST_GAIN, addTrust } from './trust.ts';
 import { hasGrudge } from './yuan.ts';
 import {
@@ -15,6 +16,8 @@ import type { GameEvent } from './events.ts';
 import { die } from './fate.ts';
 import { type Player, addItem, bank, campOf, grantXiuweiHours, isActive, nextUid, realmOf, removeItem, setStatus } from './player.ts';
 import { type Rng, chance, pick, shuffle } from './rng.ts';
+import { hasBoon } from './sectside.ts';
+import { SECT_BOON } from './config.ts';
 import { rollItem } from './mijing.ts';
 import { BASE_LOOT_TIER } from './config.ts';
 import { item } from './content.ts';
@@ -58,6 +61,12 @@ function push(m: Map<string, GameEvent[]>, id: string, e: GameEvent) {
   m.set(id, a);
 }
 
+export const huoEdge = (a: Player, b: Player): number => (hasBoon(a, 'huo') ? SECT_BOON.huo : 0) - (hasBoon(b, 'huo') ? SECT_BOON.huo : 0);
+
+export function duLonger(win: Player, lose: Player, now: number): void {
+  if (hasBoon(win, 'du') && lose.statusUntil > now) lose.statusUntil = now + (lose.statusUntil - now) * SECT_BOON.du;
+}
+
 export function resolvePair(a: Player, b: Player, now: number, rng: Rng, out: Map<string, GameEvent[]>): void {
   bank(a, now);
   bank(b, now);
@@ -76,12 +85,14 @@ export function resolvePair(a: Player, b: Player, now: number, rng: Rng, out: Ma
   if (!prot && opposed) {
     const z = ca === 'zheng' ? a : b;
     const m = ca === 'zheng' ? b : a;
-    const pz = duelWinProb(powerOf(z, now), powerOf(m, now), ZHENG_VS_MO_BONUS);
+
+    const pz = duelWinProb(powerOf(z, now), powerOf(m, now), (z.npc && !z.sect ? ZHENG_VS_MO_BONUS : 0) + huoEdge(z, m));
     const zWins = chance(rng, pz);
     const win = zWins ? z : m;
     const lose = zWins ? m : z;
     const evL: GameEvent[] = [];
     setStatus(lose, 'hurt', now, evL);
+    duLonger(win, lose, now);
     win.pendingKills.push({ uid: nextUid(win), targetId: lose.id, targetName: lose.daohao, until: now + ENCOUNTER_DECIDE_MS });
     push(out, win.id, { kind: 'encounter', type: 'fight', other: lose.daohao, otherCamp: campOf(lose), won: true });
     push(out, lose.id, { kind: 'encounter', type: 'fight', other: win.daohao, otherCamp: campOf(win), won: false });
@@ -112,7 +123,8 @@ export function resolvePair(a: Player, b: Player, now: number, rng: Rng, out: Ma
       b.lingshi += ls(b);
       push(out, a.id, { kind: 'encounter', type: 'fenzang', other: b.daohao, otherCamp: cb, lingshi: ls(a) });
       push(out, b.id, { kind: 'encounter', type: 'fenzang', other: a.daohao, otherCamp: ca, lingshi: ls(b) });
-    } else if (r < 0.7) {
+    } else if (r < 0.7 && !tongmenSpare(a, b)) {
+
       const aWins = chance(rng, duelWinProb(powerOf(a, now), powerOf(b, now)));
       const win = aWins ? a : b;
       const lose = aWins ? b : a;

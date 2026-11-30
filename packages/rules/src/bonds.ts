@@ -1,3 +1,4 @@
+import { tongmenHarmBlock } from './tongmen.ts';
 import { AMENDS_BASE, AVENGER_MAX, DAY, MEDIATE_COOLDOWN_MS, VOW_DELAY_MS, GATE_ALLY_CHANCE, GATE_FOE_CHANCE, GATE_FOE_PENALTY, GATE_HELPER_GUARD, GATE_HELP_EACH, GATE_HELP_MAX, HOUR } from './config.ts';
 import type { GameEvent } from './events.ts';
 import { type LedgerEntry, NPC_BY_ID, attitudeOf, kinOf, reasonsOf, record } from './ledger.ts';
@@ -86,6 +87,8 @@ export function foeMark(w: BondWorld, p: Player, id: string): GameEvent[] {
   const t = w.players.get(id);
   if (!t || t.id === p.id) throw new Error('没有这个人');
   if (isFriend(p, id)) throw new Error('他是你的至交，先断交再说');
+  const spare = tongmenHarmBlock(p, t, 'foe');
+  if (spare) throw new Error(spare);
   if (fo(p).includes(id)) throw new Error('已经是你点名的死敌了');
   if (fo(p).length >= FOE_MAX) throw new Error(`点名的死敌最多 ${FOE_MAX} 位`);
   fo(p).push(id);

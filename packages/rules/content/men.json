@@ -1,0 +1,558 @@
+{
+ "_说明": "十二家各自的四件「本门的事」（第二章 c2_men1..4）：规矩和数在这里，戏文在 sect_<id>.json。kind：pick 选法（每个选法动多少善恶、给什么）；fight 斗法一场（对手是戏里的人，weak 是他的战力是你的几成；shane 是赢了动多少善恶）；event 做一件现成的事 n 回；caiqi 采满几个周天。合成脚本原样拷进 packages/rules/content/men.json。",
+ "qingyun": [
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "何大智",
+    "sub": "大竹峰四弟子",
+    "head": "nw_npc_he_dazhi",
+    "qi": "lei"
+   },
+   "weak": 0.8
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "chu": {
+     "shane": 5
+    },
+    "la": {
+     "shane": 0
+    },
+    "ji": {
+     "shane": 0,
+     "lingshi": 40
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "龙首峰弟子",
+    "head": "por_m_jian_4",
+    "qi": "jian"
+   },
+   "weak": 0.92
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "fang": {
+     "shane": 10
+    },
+    "na": {
+     "shane": 0,
+     "lingshi": 120
+    },
+    "zou": {
+     "shane": 0
+    }
+   }
+  }
+ ],
+ "tianyin": [
+  {
+   "kind": "caiqi",
+   "zhou": 1
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "tai": {
+     "shane": 10
+    },
+    "bao": {
+     "shane": 0
+    },
+    "guan": {
+     "shane": -10
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "万毒门毒使",
+    "head": "por_m_gui_3",
+    "qi": "mo"
+   },
+   "weak": 0.92
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "man": {
+     "shane": 5
+    },
+    "jie": {
+     "shane": 0,
+     "lingshi": 80
+    },
+    "quan": {
+     "shane": 0,
+     "xiuweiHours": 2
+    }
+   }
+  }
+ ],
+ "huangfeng": [
+  {
+   "kind": "event",
+   "event": "youli_back"
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "zhui": {
+     "shane": 0
+    },
+    "man": {
+     "shane": 10
+    },
+    "bao": {
+     "shane": 0,
+     "lingshi": 60
+    }
+   }
+  },
+  {
+   "kind": "event",
+   "event": "danfang",
+   "n": 2,
+   "give": {
+    "cao_sanqi": 6
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "鬼灵门弟子",
+    "head": "por_m_gui_5",
+    "qi": "mo"
+   },
+   "weak": 0.95
+  }
+ ],
+ "yanyue": [
+  {
+   "kind": "caiqi",
+   "zhou": 1
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "huan": {
+     "shane": 5
+    },
+    "da": {
+     "shane": 0
+    },
+    "zou": {
+     "shane": -5
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "合欢宗弟子",
+    "head": "por_f_gui_2",
+    "qi": "mo"
+   },
+   "weak": 0.92
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "zhan": {
+     "shane": 0,
+     "xiuweiHours": 2
+    },
+    "liu": {
+     "shane": 5
+    },
+    "wen": {
+     "shane": 0,
+     "lingshi": 60
+    }
+   }
+  }
+ ],
+ "xinggong": [
+  {
+   "kind": "event",
+   "event": "youli_back"
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "jiu": {
+     "shane": 5
+    },
+    "bao": {
+     "shane": 0,
+     "lingshi": 60
+    },
+    "tui": {
+     "shane": -10
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "六道宗探子",
+    "head": "por_m_kuang_3",
+    "qi": "mo"
+   },
+   "weak": 0.92
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "jiao": {
+     "shane": 5
+    },
+    "liu": {
+     "shane": 0
+    },
+    "mai": {
+     "shane": -15,
+     "lingshi": 300
+    }
+   }
+  }
+ ],
+ "lingxi": [
+  {
+   "kind": "pick",
+   "picks": {
+    "he": {
+     "shane": 0,
+     "xiuweiHours": 2
+    },
+    "tui": {
+     "shane": 0
+    },
+    "fen": {
+     "shane": 5
+    }
+   }
+  },
+  {
+   "kind": "event",
+   "event": "youli_back"
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "靠山宗弟子",
+    "head": "por_m_kuang_2",
+    "qi": "mo"
+   },
+   "weak": 0.92
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "ding": {
+     "shane": 10
+    },
+    "shuo": {
+     "shane": -5,
+     "lingshi": 80
+    },
+    "mo": {
+     "shane": 0
+    }
+   }
+  }
+ ],
+ "guiwang": [
+  {
+   "kind": "event",
+   "event": "mijing_result"
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "man": {
+     "shane": 5
+    },
+    "shuo": {
+     "shane": 0,
+     "lingshi": 100
+    },
+    "tui": {
+     "shane": 0
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "青云门弟子",
+    "head": "por_m_jian_2",
+    "qi": "jian"
+   },
+   "weak": 0.92
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "sha": {
+     "shane": -10,
+     "xiuweiHours": 2
+    },
+    "fang": {
+     "shane": 10
+    },
+    "yong": {
+     "shane": 0,
+     "lingshi": 120
+    }
+   }
+  }
+ ],
+ "wandu": [
+  {
+   "kind": "pick",
+   "picks": {
+    "zuo": {
+     "shane": 0,
+     "xiuweiHours": 1
+    },
+    "zhong": {
+     "shane": 0,
+     "xiuweiHours": 1
+    },
+    "bu": {
+     "shane": 0,
+     "lingshi": 40
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "万毒门师兄",
+    "head": "por_m_gui_4",
+    "qi": "mu"
+   },
+   "weak": 0.88
+  },
+  {
+   "kind": "event",
+   "event": "danfang",
+   "n": 1,
+   "give": {
+    "cao_sanqi": 3
+   }
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "gei": {
+     "shane": 10
+    },
+    "huan": {
+     "shane": 0,
+     "lingshi": 150
+    },
+    "bu": {
+     "shane": -10
+    }
+   }
+  }
+ ],
+ "hehuan": [
+  {
+   "kind": "event",
+   "event": "shop_buy"
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "ding": {
+     "shane": 5
+    },
+    "bu": {
+     "shane": 0
+    },
+    "tan": {
+     "shane": 0,
+     "lingshi": 80
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "掩月宗弟子",
+    "head": "por_f_jian_3",
+    "qi": "bing"
+   },
+   "weak": 0.92
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "fang": {
+     "shane": 10
+    },
+    "liu": {
+     "shane": 0
+    },
+    "wen": {
+     "shane": -5,
+     "xiuweiHours": 2
+    }
+   }
+  }
+ ],
+ "guiling": [
+  {
+   "kind": "pick",
+   "picks": {
+    "shou": {
+     "shane": 0
+    },
+    "gui": {
+     "shane": 5
+    },
+    "ren": {
+     "shane": -10,
+     "xiuweiHours": 2
+    }
+   }
+  },
+  {
+   "kind": "event",
+   "event": "mijing_result"
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "黄枫谷弟子",
+    "head": "por_m_ren_2",
+    "qi": "mu"
+   },
+   "weak": 0.92,
+   "shane": -5
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "fang": {
+     "shane": 10
+    },
+    "lian": {
+     "shane": -10,
+     "xiuweiHours": 3
+    },
+    "wen": {
+     "shane": 0,
+     "lingshi": 100
+    }
+   }
+  }
+ ],
+ "liudao": [
+  {
+   "kind": "caiqi",
+   "zhou": 1
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "zhe": {
+     "shane": 5
+    },
+    "ju": {
+     "shane": 0
+    },
+    "gao": {
+     "shane": -5,
+     "lingshi": 100
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "六道宗弟子",
+    "head": "por_m_kuang_5",
+    "qi": "mo"
+   },
+   "weak": 0.92
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "fu": {
+     "shane": 0,
+     "xiuweiHours": 4
+    },
+    "cang": {
+     "shane": 0,
+     "item": "dan_lingtaidan"
+    },
+    "huan": {
+     "shane": 0
+    }
+   }
+  }
+ ],
+ "kaoshan": [
+  {
+   "kind": "pick",
+   "picks": {
+    "gei": {
+     "shane": 0
+    },
+    "qiang": {
+     "shane": -5,
+     "lingshi": 80
+    },
+    "tan": {
+     "shane": 0,
+     "lingshi": 30
+    }
+   }
+  },
+  {
+   "kind": "fight",
+   "foe": {
+    "name": "灵溪宗弟子",
+    "head": "por_m_ren_4",
+    "qi": "huo"
+   },
+   "weak": 0.92,
+   "shane": -5
+  },
+  {
+   "kind": "event",
+   "event": "shop_sell",
+   "give": {
+    "cao_dihuang": 2
+   }
+  },
+  {
+   "kind": "pick",
+   "picks": {
+    "wen": {
+     "shane": 0,
+     "xiuweiHours": 2
+    },
+    "pei": {
+     "shane": 5
+    },
+    "zou": {
+     "shane": 0,
+     "lingshi": 60
+    }
+   }
+  }
+ ]
+}
